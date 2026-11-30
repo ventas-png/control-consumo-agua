@@ -51,11 +51,25 @@ describe('usoSecciones', () => {
     expect(leerUso('k:u4')).toEqual({})
   })
 
-  it('al fusionar dos dispositivos gana la visita más reciente por pantalla', () => {
+  it('al fusionar dos dispositivos queda, por pantalla, la visita más reciente con el mayor puntaje', () => {
     const telefono = { cuotas: { p: 3, t: T0 + DIA }, visitantes: { p: 1, t: T0 } }
     const compu = { cuotas: { p: 2, t: T0 }, paqueteria: { p: 4, t: T0 }, vieja: { p: 1, t: T0 - 365 * DIA } }
     expect(fusionarUso(telefono, compu, T0 + DIA)).toEqual({
       cuotas: { p: 3, t: T0 + DIA }, visitantes: { p: 1, t: T0 }, paqueteria: { p: 4, t: T0 },
     })
+  })
+
+  it('un dispositivo con historial viejo y una visita nueva NO pisa el conteo alto de la cuenta', () => {
+    // La compu acumuló 30 puntos en «cuotas». El teléfono, con historial viejo
+    // (0.2), la abre una vez antes de sincronizar: 1.2 y la visita más nueva.
+    const cuenta = { cuotas: { p: 30, t: T0 } }
+    const telefono = { cuotas: { p: 1.2, t: T0 + DIA } }
+    const fusion = fusionarUso(telefono, cuenta, T0 + DIA)
+    expect(fusion.cuotas.t).toBe(T0 + DIA)
+    expect(fusion.cuotas.p).toBeCloseTo(puntajeActual(cuenta.cuotas, T0 + DIA), 10)
+    expect(fusion.cuotas.p).toBeGreaterThan(25)
+    // Da lo mismo en el otro orden, y fusionar de nuevo no cambia nada.
+    expect(fusionarUso(cuenta, telefono, T0 + DIA)).toEqual(fusion)
+    expect(fusionarUso(fusion, cuenta, T0 + DIA)).toEqual(fusion)
   })
 })

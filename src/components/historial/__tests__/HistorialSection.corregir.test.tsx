@@ -245,6 +245,12 @@ describe('lecturas con decimales', () => {
     const modal = abrirCorreccion()
     expect(within(modal).getByTestId('lectura-registrada').textContent).toBe('1,153.6')
   })
+  it('el detalle muestra el mismo valor que el modal, también con decimales', () => {
+    const conDecimales = { ...registro, lectura_actual: 1153.6 } as unknown as Registro
+    renderSection({ registros: [conDecimales] })
+    const dialog = abrirDetalle()
+    expect(dialog.textContent).toContain('1,153.6')
+  })
 })
 
 describe('lecturaSiguiente', () => {

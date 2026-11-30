@@ -250,9 +250,9 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
               <select id="rc-propiedad" value={form.propiedad_id} onChange={e => elegirPropiedad(e.target.value)} style={campo}
                 disabled={editando !== 'nuevo'}>
                 <option value="">Elige una propiedad…</option>
-                <OpcionesPropiedad propiedades={rentables} proyectos={proyectos} opcion={p => (
+                <OpcionesPropiedad propiedades={rentables} proyectos={proyectos} opcion={(p, sufijo) => (
                   <option key={p.id} value={p.id} disabled={editando === 'nuevo' && conVigente.has(p.id)}>
-                    {p.nombre}{editando === 'nuevo' && conVigente.has(p.id) ? ' — ya tiene contrato vigente' : ''}
+                    {p.nombre}{sufijo}{editando === 'nuevo' && conVigente.has(p.id) ? ' — ya tiene contrato vigente' : ''}
                   </option>
                 )} />
               </select>

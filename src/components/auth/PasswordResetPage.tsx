@@ -3,6 +3,8 @@ import { notify } from '../shared/Dialog'
 import { hasActiveSession, updatePassword, signOutGlobal } from '../../domain/auth/account'
 import { logSecurityEvent } from '../../lib/security'
 import { isPasswordPwned, PWNED_PASSWORD_MESSAGE, validatePasswordStrength } from '../../lib/validation'
+import { classifyMfaVerifyError, findVerifiedTotpFactor, isValidTotpCode } from '../../domain/auth/mfa'
+import { challengeMfaFactor, listMfaFactors, sesionDebeSegundoFactor, verifyMfaFactor } from '../../domain/auth/mfaActions'
 
 interface Props {
   onBack: () => void
@@ -16,16 +18,42 @@ export function PasswordResetPage({ onBack }: Props) {
   const [confirmError, setConfirmError] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
+  // Quien tiene un segundo factor (TOTP) también lo debe aquí: el enlace del
+  // correo sólo da una sesión aal1, y con eso ni Supabase deja cambiar la
+  // contraseña de una cuenta con MFA ni la base entrega datos. El código se
+  // pide en esta misma pantalla y se verifica antes de guardar.
+  const [debeCodigo, setDebeCodigo] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [codigoError, setCodigoError] = useState('')
 
   useEffect(() => {
     // Supabase processes the recovery token from the URL automatically (detectSessionInUrl: true)
     // and fires PASSWORD_RECOVERY — we just verify a recovery session exists
-    hasActiveSession().then(setSessionReady)
+    let vigente = true
+    void hasActiveSession().then(async (hay) => {
+      const debe = hay ? await sesionDebeSegundoFactor() : false
+      if (!vigente) return
+      setDebeCodigo(debe)
+      setSessionReady(hay)
+    })
+    return () => { vigente = false }
   }, [])
+
+  /** Verifica el código TOTP y eleva la sesión a aal2. Devuelve el error a mostrar, o null. */
+  async function verificarCodigo(): Promise<string | null> {
+    const { data: factores, error: errFactores } = await listMfaFactors()
+    const factor = findVerifiedTotpFactor(factores)
+    if (errFactores || !factor) return 'No fue posible iniciar el segundo factor. Intenta de nuevo.'
+    const { data: desafio, error: errDesafio } = await challengeMfaFactor(factor.id)
+    if (errDesafio || !desafio) return 'No fue posible iniciar el segundo factor. Intenta de nuevo.'
+    const { error } = await verifyMfaFactor(factor.id, desafio.id, codigo.trim())
+    return error ? classifyMfaVerifyError(error) : null
+  }
 
   async function handleUpdate() {
     setNewPassError('')
     setConfirmError('')
+    setCodigoError('')
 
     const pwCheck = validatePasswordStrength(newPassword)
     if (!pwCheck.valid) {
@@ -36,6 +64,10 @@ export function PasswordResetPage({ onBack }: Props) {
       setConfirmError('Las contraseñas no coinciden')
       return
     }
+    if (debeCodigo && !isValidTotpCode(codigo)) {
+      setCodigoError('El código debe tener 6 dígitos.')
+      return
+    }
 
     setLoading(true)
     try {
@@ -44,6 +76,17 @@ export function PasswordResetPage({ onBack }: Props) {
       if (await isPasswordPwned(newPassword)) {
         setNewPassError(PWNED_PASSWORD_MESSAGE)
         return
+      }
+
+      if (debeCodigo) {
+        const errCodigo = await verificarCodigo()
+        if (errCodigo) {
+          setCodigoError(errCodigo)
+          return
+        }
+        // Ya está en aal2: si lo que sigue falla y se reintenta, no se vuelve a pedir.
+        setDebeCodigo(false)
+        setCodigo('')
       }
 
       const { error } = await updatePassword(newPassword)
@@ -125,6 +168,26 @@ export function PasswordResetPage({ onBack }: Props) {
               />
               {confirmError && <p style={{ color: 'var(--at-danger)', fontSize: '12px', marginTop: '4px' }}>{confirmError}</p>}
             </div>
+            {debeCodigo && (
+              <div style={{ marginBottom: '24px' }}>
+                <label htmlFor="reset-totp" style={{ display: 'block', fontWeight: 600, marginBottom: '6px', fontSize: '14px' }}>Código de verificación</label>
+                <input
+                  id="reset-totp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={codigo}
+                  onChange={e => setCodigo(e.target.value.replace(/\D/g, ''))}
+                  placeholder="6 dígitos de tu app de autenticación"
+                  style={{ width: '100%', padding: '12px', border: '2px solid var(--at-line)', borderRadius: '10px', fontSize: '15px', boxSizing: 'border-box' }}
+                />
+                <p style={{ color: 'var(--at-ink-3)', fontSize: '12px', marginTop: '4px' }}>
+                  Tu cuenta tiene verificación en dos pasos: para cambiar la contraseña hace falta también el código.
+                </p>
+                {codigoError && <p role="alert" style={{ color: 'var(--at-danger)', fontSize: '12px', marginTop: '4px' }}>{codigoError}</p>}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 onClick={handleUpdate}

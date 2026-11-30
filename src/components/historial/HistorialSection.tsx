@@ -940,8 +940,8 @@ function RegistroDetalle({ registro: r, moneda, total, numeroContador }: {
         {r.mes && <DetailField label="Mes facturado" value={r.mes} />}
         {numeroContador && <DetailField label="# Contador" value={numeroContador} />}
 
-        <DetailField label="Lectura anterior" value={formatNumber(r.lectura_anterior, 0)} />
-        <DetailField label="Lectura actual" value={formatNumber(r.lectura_actual, 0)} accent="var(--at-primary)" />
+        <DetailField label="Lectura anterior" value={formatLectura(r.lectura_anterior)} />
+        <DetailField label="Lectura actual" value={formatLectura(r.lectura_actual)} accent="var(--at-primary)" />
         <DetailField label="Consumo" value={`${formatNumber(r.consumo)} m³`} accent="var(--at-accent)" />
 
         {r.tipo_cobro && <DetailField label="Tipo de cobro" value={r.tipo_cobro} />}
@@ -1039,7 +1039,7 @@ function HistoricoDetalle({ fila, numeroContador }: { fila: FilaLectura; numeroC
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
         <DetailField label="Fecha" value={formatDate(fila.fecha)} />
         {numeroContador && <DetailField label="# Contador" value={numeroContador} />}
-        <DetailField label="Lectura anterior" value={h.anterior === null ? '—' : formatNumber(h.anterior, 0)} />
+        <DetailField label="Lectura anterior" value={h.anterior === null ? '—' : formatLectura(h.anterior)} />
         <DetailField label="Lectura" value={h.lectura === null ? '—' : formatNumber(h.lectura, 0)} accent="var(--at-primary)" />
         <DetailField label="Consumo" value={h.consumo === null ? '—' : `${formatNumber(h.consumo)} m³`} accent="var(--at-accent)" />
       </div>

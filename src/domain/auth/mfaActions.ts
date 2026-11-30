@@ -3,7 +3,7 @@
 // supabase. Las DECISIONES puras (validar código, seleccionar factor,
 // clasificar error) viven en `mfa.ts`; aquí sólo el acceso a la red.
 import { supabase } from '../../lib/supabase'
-import type { FactorLike } from './mfa'
+import { needsTotpStepUp, type FactorLike } from './mfa'
 
 /** Lista los factores MFA del usuario. `data.all` incluye todos los tipos. */
 export async function listMfaFactors(): Promise<{
@@ -52,4 +52,16 @@ export async function verifyMfaFactor(
 export async function unenrollMfaFactor(factorId: string): Promise<{ error: string | null }> {
   const { error } = await supabase.auth.mfa.unenroll({ factorId })
   return { error: error?.message ?? null }
+}
+
+/**
+ * ¿La sesión actual todavía debe el segundo factor? (token aal1 de un usuario
+ * con un TOTP verificado). `false` si no se puede saber: decide el servidor.
+ */
+export async function sesionDebeSegundoFactor(): Promise<boolean> {
+  try {
+    return needsTotpStepUp(await supabase.auth.mfa.getAuthenticatorAssuranceLevel())
+  } catch {
+    return false
+  }
 }
