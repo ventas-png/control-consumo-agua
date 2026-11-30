@@ -1,14 +1,16 @@
 // Restauración de la sesión a partir del token guardado: al arrancar sin
 // conexión (app nativa o web instalada, donde el token persiste pero la sesión
 // de la app no) se rehace al volver la señal, con reintentos y sin errores que
-// el usuario no provocó; no pisa un login que terminó antes; y un token de
-// contraseña que aún debe el segundo factor no abre la app.
+// el usuario no provocó; no pisa un login que terminó antes; y con un segundo
+// factor pendiente no se abre la app: con contraseña lo resuelve el login del
+// formulario; con Google/Apple se pide aquí el código.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { UserSession } from '../../../types'
 
 const m = vi.hoisted(() => ({
   getSession: vi.fn(),
+  signOut: vi.fn(),
   aal: vi.fn(),
   guardada: null as unknown,
   storeSession: vi.fn(),
@@ -22,7 +24,7 @@ vi.mock('../../../lib/supabase', () => ({
       getSession: m.getSession,
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
       getUser: vi.fn(),
-      signOut: vi.fn(async () => ({ error: null })),
+      signOut: m.signOut,
       mfa: { getAuthenticatorAssuranceLevel: m.aal },
     },
   },
@@ -84,6 +86,7 @@ beforeEach(() => {
   m.guardada = null
   m.getSession.mockReset().mockResolvedValue(tokenDe('email'))
   m.aal.mockReset().mockResolvedValue(AAL1_SIN_TOTP)
+  m.signOut.mockReset().mockResolvedValue({ error: null })
   m.storeSession.mockReset()
   m.buildSession.mockReset().mockResolvedValue(SESION)
   m.perfilExiste.mockReset().mockResolvedValue(true)
@@ -207,26 +210,62 @@ describe('useOAuthSession — segundo factor al restaurar', () => {
     expect(setCurrentUser).toHaveBeenCalledWith(SESION)
   })
 
-  it('una cuenta creada con correo que entra con Google no se queda fuera en silencio', async () => {
+  it('quien entró con Google y tiene TOTP no entra: se le pide el código', async () => {
+    m.getSession.mockResolvedValue(tokenDe('google'))
+    m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
+    const setCurrentUser = vi.fn()
+    const pedirCodigo = vi.fn(async () => true)
+    const { result } = renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
+    await asentar()
+
+    expect(pedirCodigo).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', email: 'ana@example.com' }))
+    expect(m.buildSession).not.toHaveBeenCalled()
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(m.signOut).not.toHaveBeenCalled()
+    expect(result.current.loading).toBe(false)
+    expect(result.current.oauthError).toBeNull()
+  })
+
+  it('lo mismo para una cuenta creada con correo que esta vez entró con Google', async () => {
     // app_metadata.provider sigue siendo 'email', pero el token es de OAuth.
     m.getSession.mockResolvedValue(tokenDe('email', 'oauth'))
     m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
     const setCurrentUser = vi.fn()
-    renderHook(() => useOAuthSession(setCurrentUser))
+    const pedirCodigo = vi.fn(async () => true)
+    renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
     await asentar()
-    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+    expect(pedirCodigo).toHaveBeenCalledTimes(1)
+    expect(setCurrentUser).not.toHaveBeenCalled()
   })
 
-  // Límite conocido, no el comportamiento deseado: el camino de Google/Apple no
-  // tiene pantalla para pedir el código, así que por ahora no se bloquea. Cuando
-  // exista esa pantalla, este test debe cambiar.
-  it('una cuenta de Google con TOTP enrolado todavía entra sin código', async () => {
+  it('si no se puede plantear el desafío, no pasa sin código: cierra la sesión a medias y avisa', async () => {
     m.getSession.mockResolvedValue(tokenDe('google'))
     m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
     const setCurrentUser = vi.fn()
-    renderHook(() => useOAuthSession(setCurrentUser))
+    const { result } = renderHook(() => useOAuthSession(setCurrentUser, vi.fn(async () => false)))
     await asentar()
-    expect(m.aal).not.toHaveBeenCalled()
+
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(m.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(result.current.oauthError).toBe('No fue posible iniciar el segundo factor. Intente de nuevo.')
+  })
+
+  it('con contraseña no se plantea aquí el desafío: lo hace el login del formulario', async () => {
+    m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
+    const pedirCodigo = vi.fn(async () => true)
+    renderHook(() => useOAuthSession(vi.fn(), pedirCodigo))
+    await asentar()
+    expect(pedirCodigo).not.toHaveBeenCalled()
+    expect(m.signOut).not.toHaveBeenCalled()
+  })
+
+  it('Google sin TOTP, o ya verificado (aal2), entra con normalidad', async () => {
+    m.getSession.mockResolvedValue(tokenDe('google'))
+    const setCurrentUser = vi.fn()
+    const pedirCodigo = vi.fn(async () => true)
+    renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
+    await asentar()
+    expect(pedirCodigo).not.toHaveBeenCalled()
     expect(setCurrentUser).toHaveBeenCalledWith(SESION)
   })
 })
