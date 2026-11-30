@@ -9,7 +9,7 @@ import { logSecurityEvent } from '../../lib/security'
 import { getStoredSession, storeSession } from '../../lib/authSession'
 import { buildSessionFromSupabase, refreshSessionFromSupabase, appUserProfileExists } from '../../domain/auth/session'
 import { describeOAuthCallbackError } from '../../domain/auth/oauthCallbackError'
-import { needsTotpStepUp, tokenEsDeContrasena, tokenEsDeEnlaceDeCorreo } from '../../domain/auth/mfa'
+import { needsTotpStepUp, tokenEsDeContrasena, tokenEsDeRecuperacion } from '../../domain/auth/mfa'
 
 export type OAuthProvider = 'google' | 'apple' | 'oauth'
 
@@ -59,12 +59,17 @@ async function applyOAuthSession(
     // Segundo factor pendiente: token aal1 de un usuario con un TOTP verificado.
     // Aquí no se arma la sesión de la app hasta que se verifique el código.
     const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    if (needsTotpStepUp(aal) && !tokenEsDeEnlaceDeCorreo(accessToken)) {
-      // (Un enlace del correo —recuperar la contraseña, invitación— no pasa por
-      // aquí: ese flujo tiene su propia pantalla, y pedirle el código en medio,
-      // o cerrarle la sesión si no se puede plantear, le impediría guardar la
-      // contraseña nueva. Sigue como siempre.)
-      //
+    if (needsTotpStepUp(aal)) {
+      // Enlace de «recuperar contraseña»: ese flujo tiene su pantalla
+      // (PasswordResetPage), que pide ahí mismo el código antes de guardar la
+      // contraseña nueva. Aquí no se plantea el desafío —se cruzaría con esa
+      // pantalla, y cerrarle la sesión le impediría terminar— ni se arma la
+      // sesión de la app: con el token en aal1 la base no le entregaría datos
+      // (mfa_requirement_met) y vería todo vacío.
+      if (tokenEsDeRecuperacion(accessToken)) {
+        setLoadingDone()
+        return true
+      }
       // Entró con contraseña: lo resuelve useCredentialsLogin, que pide el
       // código mientras se inicia sesión. Y un token así que quedó guardado —se
       // cerró la app en la pantalla del código— no abre la app al volver: el
@@ -72,9 +77,10 @@ async function applyOAuthSession(
       // `amr`), no el proveedor de la cuenta: una creada con correo que entra
       // con Google va por el otro camino.
       if (tokenEsDeContrasena(accessToken)) return true
-      // Entró con Google / Apple (o no se sabe cómo): se le pide el código en la
-      // misma pantalla. Si no se puede plantear el desafío no se le deja pasar
-      // sin él: se cierra la sesión a medias y se le avisa.
+      // Entró con Google / Apple, con otro enlace del correo, o no se sabe cómo:
+      // se le pide el código en la misma pantalla. Si no se puede plantear el
+      // desafío no se le deja pasar sin él: se cierra la sesión a medias y se
+      // le avisa.
       const planteado = pedirSegundoFactor ? await pedirSegundoFactor(user) : false
       if (!planteado) {
         await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
@@ -222,9 +228,17 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void, pedirS
     const pendientes = new Set<ReturnType<typeof setTimeout>>()
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
+        const idUsuario = session.user.id
         const id = setTimeout(() => {
           pendientes.delete(id)
-          void applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
+          // Se trabaja con la sesión que hay AHORA, no con la del evento: si
+          // entre tanto se cerró sesión (o entró otra persona), aplicar la del
+          // evento buscaría el perfil sin credenciales, no lo encontraría y
+          // mandaría a un usuario ya desconectado a «completar tu cuenta».
+          void supabase.auth.getSession().then(({ data: { session: vigente } }) => {
+            if (!vigente?.user || vigente.user.id !== idUsuario) return
+            return applyOAuthSession(vigente, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
+          }).catch(() => undefined)
         }, 0)
         pendientes.add(id)
       }
