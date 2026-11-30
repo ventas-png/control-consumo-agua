@@ -73,15 +73,25 @@ export function normalizarUso(valor: unknown): UsoMapa {
 
 /**
  * Une dos historiales (p. ej. el de este dispositivo y el guardado en la
- * cuenta). Por pantalla gana la entrada con la visita más reciente: cada
- * dispositivo parte del historial ya fusionado, así que la más nueva es la
- * que acumula más. Descarta lo que ya no pesa.
+ * cuenta). Por pantalla queda la marca de tiempo más reciente y el MAYOR de
+ * los dos puntajes traídos a ese instante. No basta con quedarse con la
+ * entrada de la visita más nueva: un dispositivo con historial viejo que
+ * registra una visita antes de sincronizar (entrar directo a una pantalla
+ * desde el menú) pisaría el conteo alto que la cuenta acumuló en otro. Con el
+ * máximo nunca se pierde lo acumulado, y fusionar dos veces da lo mismo.
+ * Descarta lo que ya no pesa.
  */
 export function fusionarUso(a: UsoMapa, b: UsoMapa, ahora: number): UsoMapa {
   const out: UsoMapa = {}
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const ea = a[k], eb = b[k]
-    const gana = !ea ? eb : !eb ? ea : (eb.t > ea.t || (eb.t === ea.t && eb.p > ea.p)) ? eb : ea
+    let gana: UsoEntrada
+    if (!ea || !eb) {
+      gana = (ea ?? eb)!
+    } else {
+      const t = Math.max(ea.t, eb.t)
+      gana = { p: Math.max(puntajeActual(ea, t), puntajeActual(eb, t)), t }
+    }
     if (puntajeActual(gana, ahora) >= PUNTAJE_MINIMO) out[k] = gana
   }
   return out

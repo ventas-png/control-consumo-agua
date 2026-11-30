@@ -273,16 +273,37 @@ describe('useOAuthSession — segundo factor al restaurar', () => {
     expect(setCurrentUser).toHaveBeenCalledWith(SESION)
   })
 
-  it('un enlace de recuperar contraseña NO pide el código: ese flujo tiene su propia pantalla', async () => {
+  it('enlace de recuperar contraseña con TOTP pendiente: ni desafío ni sesión de la app; lo pide la pantalla de restablecer', async () => {
     m.getSession.mockResolvedValue(tokenDe('email', 'recovery'))
+    m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
+    const setCurrentUser = vi.fn()
+    const pedirCodigo = vi.fn(async () => true)
+    const { result } = renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
+    await asentar()
+    expect(pedirCodigo).not.toHaveBeenCalled()
+    expect(m.signOut).not.toHaveBeenCalled()
+    expect(m.buildSession).not.toHaveBeenCalled()
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(result.current.loading).toBe(false)
+  })
+
+  it('enlace de recuperar contraseña sin segundo factor: sigue como siempre', async () => {
+    m.getSession.mockResolvedValue(tokenDe('email', 'recovery'))
+    const setCurrentUser = vi.fn()
+    renderHook(() => useOAuthSession(setCurrentUser, vi.fn(async () => true)))
+    await asentar()
+    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+
+  it('otro enlace del correo (enlace mágico) con TOTP pendiente sí pide el código', async () => {
+    m.getSession.mockResolvedValue(tokenDe('email', 'magiclink'))
     m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
     const setCurrentUser = vi.fn()
     const pedirCodigo = vi.fn(async () => true)
     renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
     await asentar()
-    expect(pedirCodigo).not.toHaveBeenCalled()
-    expect(m.signOut).not.toHaveBeenCalled()
-    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+    expect(pedirCodigo).toHaveBeenCalledTimes(1)
+    expect(setCurrentUser).not.toHaveBeenCalled()
   })
 })
 
@@ -294,14 +315,50 @@ describe('useOAuthSession — evento SIGNED_IN', () => {
     await asentar()
     m.aal.mockClear()
 
+    m.getSession.mockResolvedValue(tokenDe('google'))
+    m.getSession.mockClear()
     const devuelto = m.alCambiarAuth!('SIGNED_IN', tokenDe('google').data.session)
     // Síncrono y sin promesa: supabase-js no se queda esperando nada nuestro.
     expect(devuelto).toBeUndefined()
+    expect(m.getSession).not.toHaveBeenCalled()
     expect(m.aal).not.toHaveBeenCalled()
 
     await asentar()
     expect(m.aal).toHaveBeenCalledTimes(1)
     expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+
+  it('si entre el evento y el trabajo se cerró la sesión, no hace nada (ni manda a completar la cuenta)', async () => {
+    m.getSession.mockResolvedValue({ data: { session: null } })
+    const setCurrentUser = vi.fn()
+    const { result } = renderHook(() => useOAuthSession(setCurrentUser, vi.fn(async () => true)))
+    await asentar()
+    m.aal.mockClear()
+    m.perfilExiste.mockClear()
+
+    // Llega SIGNED_IN, pero para cuando corre el temporizador ya no hay sesión.
+    m.alCambiarAuth!('SIGNED_IN', tokenDe('google').data.session)
+    await asentar()
+
+    expect(m.aal).not.toHaveBeenCalled()
+    expect(m.perfilExiste).not.toHaveBeenCalled()
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(result.current.needsOnboarding).toBe(false)
+  })
+
+  it('tampoco si la sesión vigente ya es de otra persona', async () => {
+    m.getSession.mockResolvedValue({ data: { session: null } })
+    const setCurrentUser = vi.fn()
+    renderHook(() => useOAuthSession(setCurrentUser, vi.fn(async () => true)))
+    await asentar()
+    m.aal.mockClear()
+    const otra = tokenDe('google')
+    otra.data.session.user.id = 'u2'
+    m.getSession.mockResolvedValue(otra)
+    m.alCambiarAuth!('SIGNED_IN', tokenDe('google').data.session)
+    await asentar()
+    expect(m.aal).not.toHaveBeenCalled()
+    expect(setCurrentUser).not.toHaveBeenCalled()
   })
 
   it('al desmontar se cancela lo que quedó pendiente', async () => {

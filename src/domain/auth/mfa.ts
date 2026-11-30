@@ -90,14 +90,13 @@ export function tokenEsDeContrasena(accessToken: string | null | undefined): boo
   return metodosDelToken(accessToken).includes('password')
 }
 
-// Sesiones que nacen de un enlace o un código enviado al correo: recuperar la
-// contraseña, invitación, enlace mágico, confirmación de registro o de cambio
-// de correo.
-const METODOS_DE_ENLACE = new Set(['recovery', 'invite', 'magiclink', 'otp', 'email/signup', 'email_change'])
-
-/** ¿La sesión viene de un enlace o código del correo (recuperación, invitación…)? */
-export function tokenEsDeEnlaceDeCorreo(accessToken: string | null | undefined): boolean {
+/**
+ * ¿La sesión nació del enlace de «recuperar contraseña»? Ese flujo tiene su
+ * propia pantalla (PasswordResetPage), que es quien pide el segundo factor.
+ * Si además hay otro método fuerte en el token, ya no es una sesión de sólo
+ * recuperación.
+ */
+export function tokenEsDeRecuperacion(accessToken: string | null | undefined): boolean {
   const metodos = metodosDelToken(accessToken)
-  return metodos.length > 0 && metodos.every((m) => METODOS_DE_ENLACE.has(m) || m === 'token_refresh')
-    && metodos.some((m) => METODOS_DE_ENLACE.has(m))
+  return metodos.includes('recovery') && !metodos.some((m) => m === 'password' || m === 'oauth' || m === 'totp')
 }
