@@ -1,4 +1,4 @@
-// Accesos directos del panel: encendido/apagado por permiso y orden por uso.
+// Accesos directos del panel: secciones visibles por permiso y orden por uso.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import type { UserSession } from '../../../types'
@@ -22,20 +22,19 @@ beforeEach(() => window.localStorage.clear())
 afterEach(cleanup)
 
 describe('AccesosDirectos', () => {
-  it('solo ofrece las pantallas permitidas y apaga las secciones sin acceso', () => {
+  it('solo ofrece las pantallas permitidas y oculta las secciones sin acceso', () => {
     render(<AccesosDirectos currentUser={usuario(['visitantes', 'paqueteria', 'cuotas'])} onNavigatePath={() => {}} />)
 
     const frecuentes = etiquetas('accesos-frecuentes')
     expect(frecuentes).toHaveLength(3)
     expect(frecuentes.some(t => t.includes('Mantenimiento'))).toBe(false)
 
-    const secciones = within(screen.getByTestId('accesos-secciones'))
-    expect((secciones.getByRole('button', { name: /Seguridad/ }) as HTMLButtonElement).disabled).toBe(false)
-    expect((secciones.getByRole('button', { name: /Finanzas/ }) as HTMLButtonElement).disabled).toBe(false)
-    expect((secciones.getByRole('button', { name: /Recursos Humanos/ }) as HTMLButtonElement).disabled).toBe(true)
-    // Encendidas antes que las apagadas.
+    // Solo las secciones con alguna pantalla permitida; el resto no aparece.
     const orden = etiquetas('accesos-secciones')
-    expect(orden.findIndex(t => t.includes('Sin acceso'))).toBe(2)
+    expect(orden).toHaveLength(2)
+    expect(orden.some(t => t.includes('Seguridad'))).toBe(true)
+    expect(orden.some(t => t.includes('Finanzas'))).toBe(true)
+    expect(orden.some(t => t.includes('Recursos Humanos'))).toBe(false)
   })
 
   it('pone primero la pantalla más usada', () => {

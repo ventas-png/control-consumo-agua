@@ -12,13 +12,13 @@ import { TAB_BY_ID, type CondominioTab } from './tabRegistry'
 //   1. "Lo que más usas": las pantallas a las que el usuario tiene permiso,
 //      ordenadas por frecuencia de uso (lib/usoSecciones). Quien todavía no
 //      tiene historial ve PREDETERMINADAS, las de registro diario.
-//   2. "Todas las secciones": las 11 secciones del módulo. Encendida si el
-//      usuario puede ver al menos una pantalla de ella; apagada si no. Al
-//      abrir una sección encendida se listan sus pantallas permitidas.
+//   2. "Tus secciones": las secciones del módulo en las que el usuario puede
+//      ver al menos una pantalla; las demás no se muestran, igual que en el
+//      sidebar. Al abrir una sección se listan sus pantallas permitidas.
 //
 // El permiso es el mismo que usa el sidebar y el propio módulo
 // (condominios.tab.<id>), así que un botón encendido nunca lleva a "Acceso
-// denegado" y uno apagado nunca esconde algo que el sidebar sí muestra.
+// denegado" y el panel muestra exactamente las secciones del sidebar.
 
 interface Props {
   currentUser: UserSession
@@ -72,11 +72,10 @@ export function AccesosDirectos({ currentUser, onNavigatePath, maxFrecuentes = 8
         tabs: ordenarPorUso(tabs, uso, ahora),
         puntaje: tabs.reduce((s, t) => s + puntajeActual(uso[t], ahora), 0),
       }
-    })
-    // Encendidas primero y, entre ellas, la más usada adelante. El sort es
-    // estable: sin historial queda el orden del sidebar.
-    return lista.sort((a, b) =>
-      (Number(b.tabs.length > 0) - Number(a.tabs.length > 0)) || (b.puntaje - a.puntaje))
+    }).filter(sec => sec.tabs.length > 0)
+    // La más usada adelante. El sort es estable: sin historial queda el orden
+    // del sidebar.
+    return lista.sort((a, b) => b.puntaje - a.puntaje)
   }, [currentUser, uso, ahora])
 
   const frecuentes = useMemo(() => {
@@ -90,10 +89,10 @@ export function AccesosDirectos({ currentUser, onNavigatePath, maxFrecuentes = 8
   }, [secciones, uso, ahora, maxFrecuentes])
 
   const hayHistorial = frecuentes.some(t => puntajeActual(uso[t], ahora) > 0)
-  const seccionAbierta = secciones.find(s => s.id === abierta && s.tabs.length > 0)
+  const seccionAbierta = secciones.find(s => s.id === abierta)
   const seccionDe = (tab: string) => SECTIONS.find(s => s.tabs.includes(tab))?.label ?? ''
 
-  if (secciones.every(s => s.tabs.length === 0)) {
+  if (secciones.length === 0) {
     return (
       <div style={{ marginBottom: '32px', padding: '16px', borderRadius: '12px', border: '1px dashed var(--at-line)', color: 'var(--at-ink-3)', fontSize: '14px' }}>
         Tu usuario todavía no tiene pantallas de Condominios asignadas. Pide a un administrador que te dé acceso.
@@ -129,43 +128,36 @@ export function AccesosDirectos({ currentUser, onNavigatePath, maxFrecuentes = 8
         })}
       </div>
 
-      {/* ── 2. Todas las secciones ─────────────────────────────────────── */}
-      <h3 style={{ ...tituloStyle, marginBottom: '12px' }}>Todas las secciones</h3>
+      {/* ── 2. Tus secciones ───────────────────────────────────────────── */}
+      <h3 style={{ ...tituloStyle, marginBottom: '12px' }}>Tus secciones</h3>
       {/* 160px y no 140: con el ícono al lado, "Operaciones" y "Comunicación" se partían a media palabra. */}
       <div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }} data-testid="accesos-secciones">
         {secciones.map(sec => {
-          const encendida = sec.tabs.length > 0
           const activa = abierta === sec.id
           return (
             <button
               key={sec.id}
               type="button"
-              className={encendida ? 'at-acceso' : undefined}
-              disabled={!encendida}
-              aria-expanded={encendida ? activa : undefined}
-              title={encendida ? undefined : 'Tu rol no tiene acceso a esta sección'}
+              className="at-acceso"
+              aria-expanded={activa}
               onClick={() => setAbierta(activa ? null : sec.id)}
               style={{
                 display: 'flex', alignItems: 'center', gap: '10px',
                 padding: '10px 12px', minHeight: '56px', minWidth: 0, borderRadius: '12px', textAlign: 'left',
                 border: `1px solid ${activa ? 'var(--at-primary)' : 'var(--at-line)'}`,
-                background: encendida ? 'var(--at-surface)' : 'transparent',
-                color: encendida ? 'var(--at-ink)' : 'var(--at-ink-3)',
-                opacity: encendida ? 1 : 0.55,
-                cursor: encendida ? 'pointer' : 'not-allowed',
+                background: 'var(--at-surface)', color: 'var(--at-ink)', cursor: 'pointer',
               }}
             >
               <span aria-hidden="true" style={{
                 display: 'grid', placeItems: 'center', width: '32px', height: '32px', borderRadius: '8px', flexShrink: 0,
-                background: encendida ? 'var(--at-primary)' : 'var(--at-line)',
-                color: encendida ? 'white' : 'var(--at-ink-3)',
+                background: 'var(--at-primary)', color: 'white',
               }}>
                 {SECTION_ICONS[sec.id]}
               </span>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', fontSize: '13px', fontWeight: 600, overflowWrap: 'anywhere' }}>{sec.label}</span>
                 <span style={{ display: 'block', fontSize: '11px', color: 'var(--at-ink-3)' }}>
-                  {encendida ? `${sec.tabs.length} ${sec.tabs.length === 1 ? 'pantalla' : 'pantallas'}` : 'Sin acceso'}
+                  {sec.tabs.length} {sec.tabs.length === 1 ? 'pantalla' : 'pantallas'}
                 </span>
               </span>
             </button>
