@@ -6,8 +6,9 @@
 // ACTUAL: lo que alguien usó a diario hace tres meses no le gana a lo que usa
 // esta semana, y un cambio de puesto se refleja solo, sin "reiniciar".
 //
-// Se guarda en localStorage por usuario (y por dispositivo): es una preferencia
-// de comodidad, no un dato del negocio, y así el panel ordena sin esperar red.
+// Se guarda en localStorage por usuario para que el panel ordene sin esperar
+// red, y se sincroniza con la cuenta (domain/preferencias/usoSecciones) para
+// que el orden siga al usuario entre dispositivos.
 // Las funciones de cálculo son puras (reciben `ahora`) para poder probarlas.
 
 export interface UsoEntrada {
@@ -57,32 +58,60 @@ export function ordenarPorUso(ids: readonly string[], mapa: UsoMapa, ahora: numb
     .map(x => x.id)
 }
 
+/** Valida un valor de origen no confiable (localStorage, base de datos). */
+export function normalizarUso(valor: unknown): UsoMapa {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return {}
+  const limpio: UsoMapa = {}
+  for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+    const e = v as Partial<UsoEntrada> | null
+    if (e && typeof e.p === 'number' && typeof e.t === 'number' && Number.isFinite(e.p) && Number.isFinite(e.t)) {
+      limpio[k] = { p: e.p, t: e.t }
+    }
+  }
+  return limpio
+}
+
+/**
+ * Une dos historiales (p. ej. el de este dispositivo y el guardado en la
+ * cuenta). Por pantalla gana la entrada con la visita más reciente: cada
+ * dispositivo parte del historial ya fusionado, así que la más nueva es la
+ * que acumula más. Descarta lo que ya no pesa.
+ */
+export function fusionarUso(a: UsoMapa, b: UsoMapa, ahora: number): UsoMapa {
+  const out: UsoMapa = {}
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const ea = a[k], eb = b[k]
+    const gana = !ea ? eb : !eb ? ea : (eb.t > ea.t || (eb.t === ea.t && eb.p > ea.p)) ? eb : ea
+    if (puntajeActual(gana, ahora) >= PUNTAJE_MINIMO) out[k] = gana
+  }
+  return out
+}
+
+export function usoIgual(a: UsoMapa, b: UsoMapa): boolean {
+  const ka = Object.keys(a)
+  return ka.length === Object.keys(b).length && ka.every(k => b[k] && a[k].p === b[k].p && a[k].t === b[k].t)
+}
+
 export function leerUso(clave: string): UsoMapa {
   if (typeof window === 'undefined') return {}
   try {
     const raw = window.localStorage.getItem(clave)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const limpio: UsoMapa = {}
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      const e = v as Partial<UsoEntrada> | null
-      if (e && typeof e.p === 'number' && typeof e.t === 'number' && Number.isFinite(e.p) && Number.isFinite(e.t)) {
-        limpio[k] = { p: e.p, t: e.t }
-      }
-    }
-    return limpio
+    return raw ? normalizarUso(JSON.parse(raw) as unknown) : {}
   } catch {
     return {}
   }
 }
 
-/** Registra una visita. Falla en silencio si no hay almacenamiento. */
-export function registrarUso(clave: string, id: string, ahora: number = Date.now()): void {
+export function guardarUso(clave: string, mapa: UsoMapa): void {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(clave, JSON.stringify(sumarUso(leerUso(clave), id, ahora)))
+    window.localStorage.setItem(clave, JSON.stringify(mapa))
   } catch {
     // Cuota llena, modo privado, etc.
   }
+}
+
+/** Registra una visita. Falla en silencio si no hay almacenamiento. */
+export function registrarUso(clave: string, id: string, ahora: number = Date.now()): void {
+  guardarUso(clave, sumarUso(leerUso(clave), id, ahora))
 }

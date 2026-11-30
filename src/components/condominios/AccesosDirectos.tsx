@@ -1,7 +1,8 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { UserSession } from '../../types'
 import { canViewCondominiosTabByPermission } from '../../lib/permissions'
-import { claveUsoCondominios, leerUso, ordenarPorUso, puntajeActual } from '../../lib/usoSecciones'
+import { claveUsoCondominios, leerUso, ordenarPorUso, puntajeActual, usoIgual } from '../../lib/usoSecciones'
+import { sincronizarUsoCondominios } from '../../domain/preferencias/usoSecciones'
 import { SECTIONS, condoTabPath, type SectionKey } from './sections'
 import { SECTION_ICONS } from './sectionIcons'
 import { TAB_BY_ID, type CondominioTab } from './tabRegistry'
@@ -43,13 +44,24 @@ const gridStyle: CSSProperties = {
 export function AccesosDirectos({ currentUser, onNavigatePath, maxFrecuentes = 8 }: Props) {
   const [abierta, setAbierta] = useState<SectionKey | null>(null)
 
-  // Se lee una vez por montaje: el orden no debe saltar mientras se mira el
-  // panel. Las visitas se registran en CondominiosSection, que es otra ruta,
-  // así que al volver aquí el componente monta de nuevo y relee.
-  const [{ uso, ahora }] = useState(() => ({
-    uso: leerUso(claveUsoCondominios(currentUser.user_id)),
+  // El orden parte de lo guardado en este dispositivo (inmediato, sin red) y
+  // se ajusta UNA vez si la cuenta trae historial de otro dispositivo. No se
+  // relee después: el orden no debe saltar mientras se mira el panel. Las
+  // visitas se registran en CondominiosSection, que es otra ruta, así que al
+  // volver aquí el componente monta de nuevo.
+  const userId = currentUser.user_id
+  const [{ uso, ahora }, setEstado] = useState(() => ({
+    uso: leerUso(claveUsoCondominios(userId)),
     ahora: Date.now(),
   }))
+  useEffect(() => {
+    let vigente = true
+    void sincronizarUsoCondominios(userId).then(fusion => {
+      if (!vigente || !fusion) return
+      setEstado(prev => (usoIgual(prev.uso, fusion) ? prev : { uso: fusion, ahora: Date.now() }))
+    })
+    return () => { vigente = false }
+  }, [userId])
 
   const secciones = useMemo(() => {
     const lista = SECTIONS.map(sec => {

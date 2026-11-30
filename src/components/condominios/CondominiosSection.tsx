@@ -73,6 +73,7 @@ import type {
 // quitar tab no toca este archivo).
 import { useParams, useNavigate } from 'react-router-dom'
 import { claveUsoCondominios, registrarUso } from '../../lib/usoSecciones'
+import { programarSincronizacionUso } from '../../domain/preferencias/usoSecciones'
 import { TAB_REGISTRY, TAB_BY_ID, tabToPath, pathParamToTab, type CondominioTab, type CondominiosTabContext } from './tabRegistry'
 // Shown while a lazily-loaded tab chunk is fetched. Each tab is code-split, so
 // only the active tab's JS is downloaded instead of one ~2 MB bundle.
@@ -752,7 +753,9 @@ function CondominiosSectionInner({ proyectos, unidades, currentUser }: Props) {
   const usoUserId = currentUser.user_id
   const puedeVerActiva = canViewCondominiosTabByPermission(currentUser, activeTab)
   useEffect(() => {
-    if (puedeVerActiva) registrarUso(claveUsoCondominios(usoUserId), activeTab)
+    if (!puedeVerActiva) return
+    registrarUso(claveUsoCondominios(usoUserId), activeTab)
+    programarSincronizacionUso(usoUserId)
   }, [activeTab, usoUserId, puedeVerActiva])
 
   const unidadesProyecto = unidades.filter(u => u.project_id === selectedProyectoId)
