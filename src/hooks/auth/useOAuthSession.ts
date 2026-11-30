@@ -9,7 +9,7 @@ import { logSecurityEvent } from '../../lib/security'
 import { getStoredSession, storeSession } from '../../lib/authSession'
 import { buildSessionFromSupabase, refreshSessionFromSupabase, appUserProfileExists } from '../../domain/auth/session'
 import { describeOAuthCallbackError } from '../../domain/auth/oauthCallbackError'
-import { needsTotpStepUp, tokenEsDeContrasena } from '../../domain/auth/mfa'
+import { needsTotpStepUp, tokenEsDeContrasena, tokenEsDeEnlaceDeCorreo } from '../../domain/auth/mfa'
 
 export type OAuthProvider = 'google' | 'apple' | 'oauth'
 
@@ -59,7 +59,12 @@ async function applyOAuthSession(
     // Segundo factor pendiente: token aal1 de un usuario con un TOTP verificado.
     // Aquí no se arma la sesión de la app hasta que se verifique el código.
     const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    if (needsTotpStepUp(aal)) {
+    if (needsTotpStepUp(aal) && !tokenEsDeEnlaceDeCorreo(accessToken)) {
+      // (Un enlace del correo —recuperar la contraseña, invitación— no pasa por
+      // aquí: ese flujo tiene su propia pantalla, y pedirle el código en medio,
+      // o cerrarle la sesión si no se puede plantear, le impediría guardar la
+      // contraseña nueva. Sigue como siempre.)
+      //
       // Entró con contraseña: lo resuelve useCredentialsLogin, que pide el
       // código mientras se inicia sesión. Y un token así que quedó guardado —se
       // cerró la app en la pantalla del código— no abre la app al volver: el
@@ -67,9 +72,9 @@ async function applyOAuthSession(
       // `amr`), no el proveedor de la cuenta: una creada con correo que entra
       // con Google va por el otro camino.
       if (tokenEsDeContrasena(accessToken)) return true
-      // Entró con Google / Apple: se le pide el código en la misma pantalla. Si
-      // no se puede plantear el desafío no se le deja pasar sin él: se cierra
-      // la sesión a medias y se le avisa.
+      // Entró con Google / Apple (o no se sabe cómo): se le pide el código en la
+      // misma pantalla. Si no se puede plantear el desafío no se le deja pasar
+      // sin él: se cierra la sesión a medias y se le avisa.
       const planteado = pedirSegundoFactor ? await pedirSegundoFactor(user) : false
       if (!planteado) {
         await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
@@ -209,16 +214,29 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void, pedirS
 
   // Listen for Supabase auth state changes (OAuth callback + password recovery)
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    // El callback NO es async y no llama a Supabase: supabase-js lo espera con
+    // su candado de auth tomado, y otra llamada de auth desde dentro (el nivel
+    // de MFA, plantear el desafío, cerrar sesión) puede quedarse esperando ese
+    // mismo candado. El trabajo se saca del callback con un temporizador, que
+    // es lo que indica su documentación.
+    const pendientes = new Set<ReturnType<typeof setTimeout>>()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
-        await applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
+        const id = setTimeout(() => {
+          pendientes.delete(id)
+          void applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
+        }, 0)
+        pendientes.add(id)
       }
       if (event === 'PASSWORD_RECOVERY') {
         // Supabase has processed the recovery token — show the reset form
         setIsPasswordRecovery(true)
       }
     })
-    return () => subscription.unsubscribe()
+    return () => {
+      subscription.unsubscribe()
+      pendientes.forEach(clearTimeout)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

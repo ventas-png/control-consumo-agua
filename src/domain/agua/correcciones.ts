@@ -7,6 +7,20 @@
 // `agua_lecturas_correcciones` con lo que había, lo que quedó, quién y por qué.
 import { supabase } from '../../lib/supabase'
 import type { Registro } from '../../types'
+import { formatNumber } from '../../lib/format'
+
+/**
+ * Una lectura de medidor tal como está guardada: con sus decimales si los
+ * tiene (hasta 3) y sin ceros de relleno. Donde se compara el valor guardado
+ * con la foto no se puede redondear: 1153,6 no es 1154.
+ */
+export function formatLectura(valor: number | null | undefined): string {
+  const n = Number(valor)
+  if (valor === null || valor === undefined || Number.isNaN(n)) return '0'
+  const redondeado = Math.round(n * 1000) / 1000
+  const decimales = (String(redondeado).split('.')[1] ?? '').length
+  return formatNumber(redondeado, Math.min(decimales, 3))
+}
 
 /** Mínimo de caracteres del motivo. El servidor exige lo mismo. */
 export const MOTIVO_CORRECCION_MIN = 10
@@ -23,6 +37,9 @@ export interface CorreccionLectura {
   monto_despues: number
   /** La lectura posterior del mismo contador, si la corrección la recalculó. */
   siguiente_registro_id: string | null
+  /** Importe de esa lectura posterior antes y después de recalcularla. */
+  siguiente_monto_antes: number | null
+  siguiente_monto_despues: number | null
   corregido_por: string
   corregido_por_nombre: string | null
   corregido_at: string
@@ -75,7 +92,8 @@ export async function corregirLectura(
 }
 
 const COLS = 'id, registro_id, motivo, lectura_antes, lectura_despues, consumo_antes, consumo_despues, '
-  + 'monto_antes, monto_despues, siguiente_registro_id, corregido_por, corregido_por_nombre, corregido_at'
+  + 'monto_antes, monto_despues, siguiente_registro_id, siguiente_monto_antes, siguiente_monto_despues, '
+  + 'corregido_por, corregido_por_nombre, corregido_at'
 
 function aCorreccion(r: Record<string, unknown>): CorreccionLectura {
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -90,6 +108,8 @@ function aCorreccion(r: Record<string, unknown>): CorreccionLectura {
     monto_antes: num(r.monto_antes),
     monto_despues: Number(r.monto_despues),
     siguiente_registro_id: (r.siguiente_registro_id as string | null) ?? null,
+    siguiente_monto_antes: num(r.siguiente_monto_antes),
+    siguiente_monto_despues: num(r.siguiente_monto_despues),
     corregido_por: String(r.corregido_por),
     corregido_por_nombre: (r.corregido_por_nombre as string | null) ?? null,
     corregido_at: String(r.corregido_at),
@@ -97,7 +117,10 @@ function aCorreccion(r: Record<string, unknown>): CorreccionLectura {
 }
 
 /**
- * Correcciones de una lectura, de la más reciente a la más vieja. Si la tabla
+ * Correcciones que tocaron una lectura, de la más reciente a la más vieja: las
+ * de su propio valor (`registro_id`) y las de la lectura ANTERIOR del contador
+ * que la recalcularon (`siguiente_registro_id`). Sin las segundas, una lectura
+ * cuyo importe cambió por corregir la anterior no diría quién ni por qué. Si la tabla
  * todavía no existe (la migración no se aplicó) o la consulta falla, vacío.
  */
 export async function fetchCorreccionesDeRegistro(registroId: string): Promise<CorreccionLectura[]> {
@@ -107,7 +130,7 @@ export async function fetchCorreccionesDeRegistro(registroId: string): Promise<C
     const { data, error } = await supabase
       .from('agua_lecturas_correcciones')
       .select(COLS)
-      .eq('registro_id', registroId)
+      .or(`registro_id.eq.${registroId},siguiente_registro_id.eq.${registroId}`)
       .order('corregido_at', { ascending: false })
     if (error) return []
     return ((data ?? []) as unknown as Record<string, unknown>[]).map(aCorreccion)

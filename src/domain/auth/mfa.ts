@@ -64,21 +64,40 @@ export function classifyMfaVerifyError(message: string | null | undefined): stri
 }
 
 /**
- * ¿El token se obtuvo con contraseña? Lo dice el claim `amr` del access token
- * (los métodos con que se autenticó la sesión). NO sirve `app_metadata.provider`:
- * es el proveedor con que se CREÓ la cuenta, y una cuenta creada con correo que
- * luego vinculó Google sigue diciendo 'email' aunque haya entrado con Google.
- * `false` si el token no se puede leer.
+ * Métodos con que se autenticó la sesión, según el claim `amr` del access token
+ * (`password`, `oauth`, `recovery`, `otp`, `magiclink`, `invite`, `totp`…).
+ * Vacío si el token no se puede leer. NO sirve `app_metadata.provider` para
+ * esto: es el proveedor con que se CREÓ la cuenta, y una cuenta creada con
+ * correo que luego vinculó Google sigue diciendo 'email' aunque entre con Google.
  */
-export function tokenEsDeContrasena(accessToken: string | null | undefined): boolean {
+export function metodosDelToken(accessToken: string | null | undefined): string[] {
   try {
     const cuerpo = (accessToken ?? '').split('.')[1]
-    if (!cuerpo) return false
+    if (!cuerpo) return []
     const base64 = cuerpo.replace(/-/g, '+').replace(/_/g, '/')
     const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { amr?: unknown }
-    if (!Array.isArray(claims.amr)) return false
-    return claims.amr.some((m) => (typeof m === 'string' ? m : (m as { method?: unknown } | null)?.method) === 'password')
+    if (!Array.isArray(claims.amr)) return []
+    return claims.amr
+      .map((m) => (typeof m === 'string' ? m : (m as { method?: unknown } | null)?.method))
+      .filter((m): m is string => typeof m === 'string')
   } catch {
-    return false
+    return []
   }
+}
+
+/** ¿El token se obtuvo con contraseña? `false` si no se puede leer. */
+export function tokenEsDeContrasena(accessToken: string | null | undefined): boolean {
+  return metodosDelToken(accessToken).includes('password')
+}
+
+// Sesiones que nacen de un enlace o un código enviado al correo: recuperar la
+// contraseña, invitación, enlace mágico, confirmación de registro o de cambio
+// de correo.
+const METODOS_DE_ENLACE = new Set(['recovery', 'invite', 'magiclink', 'otp', 'email/signup', 'email_change'])
+
+/** ¿La sesión viene de un enlace o código del correo (recuperación, invitación…)? */
+export function tokenEsDeEnlaceDeCorreo(accessToken: string | null | undefined): boolean {
+  const metodos = metodosDelToken(accessToken)
+  return metodos.length > 0 && metodos.every((m) => METODOS_DE_ENLACE.has(m) || m === 'token_refresh')
+    && metodos.some((m) => METODOS_DE_ENLACE.has(m))
 }

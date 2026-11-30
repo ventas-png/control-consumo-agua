@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   signOut: vi.fn(),
   aal: vi.fn(),
   guardada: null as unknown,
+  alCambiarAuth: null as null | ((evento: string, sesion: unknown) => unknown),
   storeSession: vi.fn(),
   buildSession: vi.fn(),
   perfilExiste: vi.fn(),
@@ -22,7 +23,10 @@ vi.mock('../../../lib/supabase', () => ({
   supabase: {
     auth: {
       getSession: m.getSession,
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+      onAuthStateChange: (cb: (evento: string, sesion: unknown) => unknown) => {
+        m.alCambiarAuth = cb
+        return { data: { subscription: { unsubscribe: () => undefined } } }
+      },
       getUser: vi.fn(),
       signOut: m.signOut,
       mfa: { getAuthenticatorAssuranceLevel: m.aal },
@@ -267,5 +271,47 @@ describe('useOAuthSession — segundo factor al restaurar', () => {
     await asentar()
     expect(pedirCodigo).not.toHaveBeenCalled()
     expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+
+  it('un enlace de recuperar contraseña NO pide el código: ese flujo tiene su propia pantalla', async () => {
+    m.getSession.mockResolvedValue(tokenDe('email', 'recovery'))
+    m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
+    const setCurrentUser = vi.fn()
+    const pedirCodigo = vi.fn(async () => true)
+    renderHook(() => useOAuthSession(setCurrentUser, pedirCodigo))
+    await asentar()
+    expect(pedirCodigo).not.toHaveBeenCalled()
+    expect(m.signOut).not.toHaveBeenCalled()
+    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+})
+
+describe('useOAuthSession — evento SIGNED_IN', () => {
+  it('no llama a Supabase desde dentro del callback: el trabajo sale a un temporizador', async () => {
+    m.getSession.mockResolvedValue({ data: { session: null } })
+    const setCurrentUser = vi.fn()
+    renderHook(() => useOAuthSession(setCurrentUser, vi.fn(async () => true)))
+    await asentar()
+    m.aal.mockClear()
+
+    const devuelto = m.alCambiarAuth!('SIGNED_IN', tokenDe('google').data.session)
+    // Síncrono y sin promesa: supabase-js no se queda esperando nada nuestro.
+    expect(devuelto).toBeUndefined()
+    expect(m.aal).not.toHaveBeenCalled()
+
+    await asentar()
+    expect(m.aal).toHaveBeenCalledTimes(1)
+    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+
+  it('al desmontar se cancela lo que quedó pendiente', async () => {
+    m.getSession.mockResolvedValue({ data: { session: null } })
+    const { unmount } = renderHook(() => useOAuthSession(vi.fn(), vi.fn(async () => true)))
+    await asentar()
+    m.aal.mockClear()
+    m.alCambiarAuth!('SIGNED_IN', tokenDe('google').data.session)
+    unmount()
+    await asentar()
+    expect(m.aal).not.toHaveBeenCalled()
   })
 })
