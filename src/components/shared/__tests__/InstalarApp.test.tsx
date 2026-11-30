@@ -38,6 +38,7 @@ vi.mock('../../../lib/pwaInstall', async (importOriginal) => {
 import { InstalarAppAviso, InstalarAppEnlace, InstalarAppOpcion } from '../InstalarApp'
 import { avisoDescartado, descartarAviso } from '../../../lib/pwaInstall'
 import { saveConsent } from '../../../lib/cookieConsent'
+import { openCookieSettings } from '../../../lib/cookieConsentChannel'
 
 /** jsdom no trae matchMedia. `tactil`: el puntero principal es el dedo. */
 function simularPuntero(tactil: boolean) {
@@ -283,6 +284,72 @@ describe('InstalarAppEnlace (pie del portal de condominios)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Instalar la app' }))
     fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
     expect(aviso()).toBeNull()
+  })
+
+  it('cerrar el aviso que abrió el usuario no cuenta como rechazo: no se recuerda', () => {
+    simularPuntero(false)
+    instalacion.poner('ios-safari')
+    render(<><InstalarAppEnlace /><InstalarAppAviso /></>)
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar la app' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    expect(aviso()).toBeNull()
+    expect(avisoDescartado()).toBe(false)
+  })
+
+  it('si el aviso ya salía solo, tocar el enlace y luego «Entendido» sí lo recuerda', () => {
+    instalacion.poner('ios-safari')
+    render(<><InstalarAppEnlace /><InstalarAppAviso /></>)
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+    expect(aviso()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar la app' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    expect(aviso()).toBeNull()
+    expect(avisoDescartado()).toBe(true)
+  })
+
+  it('con el diálogo del navegador el botón secundario dice «Ahora no», no «Entendido»', () => {
+    simularPuntero(false)
+    instalacion.poner('boton')
+    render(<><InstalarAppEnlace /><InstalarAppAviso /></>)
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar la app' }))
+    expect(screen.getByRole('button', { name: 'Ahora no' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Entendido' })).toBeNull()
+  })
+
+  it('si el diálogo del navegador no llega a abrirse, el aviso se cierra sin recordarlo', async () => {
+    instalacion.poner('boton')
+    instalacion.pedirInstalacion.mockResolvedValue('no-disponible')
+    montarAviso()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Instalar' }))
+    })
+    expect(aviso()).toBeNull()
+    expect(avisoDescartado()).toBe(false)
+  })
+
+  it('pedido por el usuario sale aunque el banner de cookies siga sin responder, y por encima de él', () => {
+    localStorage.removeItem('at-cookie-consent-v1')
+    instalacion.poner('ios-safari')
+    render(<><InstalarAppEnlace /><InstalarAppAviso /></>)
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+    expect(aviso()).toBeNull() // solo, espera al banner
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar la app' }))
+    expect(aviso()).not.toBeNull()
+    expect(aviso()!.parentElement!.className).toContain('instalar-root-pedido')
+  })
+
+  it('abrir «Configurar cookies» aparta el aviso hasta que se guarde la elección', () => {
+    instalacion.poner('ios-safari')
+    montarAviso()
+    expect(aviso()).not.toBeNull()
+    act(() => openCookieSettings())
+    expect(aviso()).toBeNull()
+    act(() => saveConsent({ analytics: false, functional: false }))
+    expect(aviso()).not.toBeNull()
   })
 
   it('no dibuja nada, ni su separador, cuando no hay cómo instalar', () => {
