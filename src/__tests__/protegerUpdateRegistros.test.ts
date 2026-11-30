@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // Guards ESTÁTICOS del cierre del `UPDATE` de `registros` (20260910235732).
@@ -105,9 +105,25 @@ describe('el cobro sólo cambia por su RPC', () => {
 
   it('la corrección del histórico tiene su propia llave, distinta de la del cobro', () => {
     expect(guard).toContain("current_setting('agua.lectura_correccion_autorizada', true)")
-    // Y ninguna función de la aplicación la enciende: es para una migración
-    // revisada, con `SET LOCAL`, no para un camino de producto.
+    // Las RPC de cobro no la encienden.
     expect(codigo).not.toMatch(/set_config\('agua\.lectura_correccion_autorizada'/)
+  })
+
+  it('en todo el repositorio sólo la enciende la corrección auditada de lecturas', () => {
+    // 20261231000500: `agua_lectura_corregir` exige permiso y motivo, sólo toca
+    // lecturas pendientes y deja la fila en `agua_lecturas_correcciones`. Una
+    // función nueva que encienda la llave tiene que pasar por esta lista.
+    const dir = resolve('supabase/migrations')
+    const quienes = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .filter((f) => /set_config\('agua\.lectura_correccion_autorizada'/
+        .test(readFileSync(resolve(dir, f), 'utf8').replace(/--[^\n]*/g, '')))
+    expect(quienes).toEqual(['20261231000500_agua_lectura_corregir.sql'])
+    const sql = readFileSync(resolve(dir, quienes[0]), 'utf8').replace(/--[^\n]*/g, '')
+    // La enciende y la apaga dentro de la misma función.
+    expect(sql).toMatch(/set_config\('agua\.lectura_correccion_autorizada', 'on', true\)/)
+    expect(sql).toMatch(/set_config\('agua\.lectura_correccion_autorizada', 'off', true\)/)
+    expect(sql).toContain("user_has_permission('agua.tabla.correct')")
   })
 })
 

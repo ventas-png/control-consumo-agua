@@ -20,6 +20,7 @@ function ctxStub(overrides: Partial<AppRoutesCtx> = {}): AppRoutesCtx {
     canChangeStatus: () => true,
     canApprove: () => true,
     canDelete: () => true,
+    canCorregirLecturas: false,
     agua: {} as AguaData,
     aguaModulo: {} as AguaData,
     proyectosCondominios: [],

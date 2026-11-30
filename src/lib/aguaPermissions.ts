@@ -20,3 +20,24 @@ export const AGUA_MODULE_GROUPS: SectionGroup[] = [
 function aguaActions(module: string): string[] {
   return MODULE_ACTIONS.map(a => `agua.${module}.${a}`)
 }
+
+/**
+ * Permiso de «Corregir lecturas» (Historial). No es una de las seis acciones
+ * genéricas: lo siembra la migración 20261231000500 y sólo aplica a la tabla de
+ * consumos.
+ */
+export const PERMISO_CORREGIR_LECTURAS = 'agua.tabla.correct'
+
+/**
+ * Grupos de agua que la pantalla de permisos puede ofrecer con el catálogo
+ * cargado. Las seis acciones de cada módulo existen siempre; «Corregir
+ * lecturas» lo siembra una migración, así que sólo se muestra si el catálogo ya
+ * lo tiene: ofrecerlo antes haría que la base rechazara el guardado
+ * (`role_permissions.permission_key` es clave foránea de `permissions`).
+ */
+export function gruposAguaDisponibles(catalogo: ReadonlyMap<string, unknown>): SectionGroup[] {
+  if (!catalogo.has(PERMISO_CORREGIR_LECTURAS)) return AGUA_MODULE_GROUPS
+  return AGUA_MODULE_GROUPS.map(g =>
+    g.key === 'agua_tabla' ? { ...g, tabs: [...g.tabs, PERMISO_CORREGIR_LECTURAS] } : g,
+  )
+}
