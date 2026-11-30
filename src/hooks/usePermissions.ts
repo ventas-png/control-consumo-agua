@@ -4,6 +4,7 @@ import {
   EXEMPT_ROLES, NON_CONFIGURABLE_MODULES, WATER_MODULE_KEYS, RENTAS_MODULE_KEYS, RENTAS_DATA_MODULE_KEYS,
   rentasPermissionKey, type ModuleAction,
 } from '../lib/moduleConfig'
+import { PERMISO_CORREGIR_LECTURAS } from '../lib/aguaPermissions'
 
 export interface PermissionsAPI {
   /** ¿El usuario puede ver este módulo en el sidebar? */
@@ -18,6 +19,12 @@ export interface PermissionsAPI {
   canApprove: (moduleKey: string) => boolean
   /** ¿El usuario puede eliminar registros en este módulo? */
   canDelete: (moduleKey: string) => boolean
+  /**
+   * ¿Puede corregir el valor de una lectura ya capturada (Historial)? Dueño y
+   * admin por su rol; el resto, con el permiso «Corregir lecturas». El servidor
+   * (`agua_lectura_corregir`) es quien decide: esto sólo enseña u oculta el botón.
+   */
+  canCorregirLecturas: boolean
 }
 
 // Sidebar keys for condominios shortcuts → corresponding condominios tab ids.
@@ -117,6 +124,9 @@ export function usePermissions(session: UserSession | null): PermissionsAPI {
       canChangeStatus: canDo('change_status'),
       canApprove: canDo('approve'),
       canDelete: canDo('delete'),
+      // 'cliente' es exento para su portal, pero no corrige lecturas.
+      canCorregirLecturas: role !== 'cliente'
+        && (isExempt || (has('tabla', 'view') && (perms?.has(PERMISO_CORREGIR_LECTURAS) ?? false))),
     }
   }, [session?.role, session?.permissions, session?.servicio_rentas])
 }

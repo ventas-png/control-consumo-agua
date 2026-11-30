@@ -129,7 +129,7 @@ export default function App() {
  */
 function AppShell() {
   const { currentUser, loading, isPasswordRecovery, needsOnboarding, pendingOAuthUser, completeOnboarding, oauthError, login, loginWithGoogle, loginWithApple, logout, updateProfile, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge } = useAuth()
-  const { canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete } = usePermissions(currentUser)
+  const { canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete, canCorregirLecturas } = usePermissions(currentUser)
 
   // agua:A1 — navegación basada en URL (react-router-dom v6). El sidebar/topbar
   // siguen hablando AppSection; aquí derivamos sección desde location y
@@ -505,7 +505,7 @@ function AppShell() {
   // Contexto que consumen los renders del registro declarativo de rutas (P1 #4).
   const routesCtx: AppRoutesCtx = {
     currentUser,
-    canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete,
+    canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete, canCorregirLecturas,
     agua,
     aguaModulo,
     proyectosCondominios,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { AGUA_MODULE_GROUPS } from '../aguaPermissions'
+import { AGUA_MODULE_GROUPS, gruposAguaDisponibles, PERMISO_CORREGIR_LECTURAS } from '../aguaPermissions'
 
 // ════════════════════════════════════════════════════════════════════════════
 // plat:P15 — Grupos de permisos del servicio Agua. Metadata PURA.
@@ -75,5 +75,24 @@ describe('AGUA_MODULE_GROUPS — unicidad', () => {
     const allTabs = AGUA_MODULE_GROUPS.flatMap((g) => g.tabs)
     expect(allTabs).toHaveLength(EXPECTED_MODULES.length * EXPECTED_ACTIONS.length)
     expect(new Set(allTabs).size).toBe(allTabs.length)
+  })
+})
+
+describe('permiso «Corregir lecturas» (clave suelta, fuera de las 6 acciones)', () => {
+  it('no está en los grupos base: no todos los módulos tienen esa acción', () => {
+    expect(AGUA_MODULE_GROUPS.flatMap(g => g.tabs)).not.toContain(PERMISO_CORREGIR_LECTURAS)
+  })
+
+  it('sin la clave en el catálogo no se ofrece (guardarla rompería la FK)', () => {
+    expect(gruposAguaDisponibles(new Map())).toBe(AGUA_MODULE_GROUPS)
+  })
+
+  it('con la clave en el catálogo aparece en el grupo del Historial, y sólo ahí', () => {
+    const grupos = gruposAguaDisponibles(new Map([[PERMISO_CORREGIR_LECTURAS, 'Corregir lecturas']]))
+    const con = grupos.filter(g => g.tabs.includes(PERMISO_CORREGIR_LECTURAS))
+    expect(con.map(g => g.key)).toEqual(['agua_tabla'])
+    expect(con[0].tabs).toHaveLength(7)
+    // No muta el original.
+    expect(AGUA_MODULE_GROUPS.find(g => g.key === 'agua_tabla')!.tabs).toHaveLength(6)
   })
 })

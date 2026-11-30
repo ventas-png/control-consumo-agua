@@ -1179,6 +1179,20 @@ jobs:
           PGPORT_TEST: 55600
         run: supabase/tests/primera_lectura_historial/run.sh
 
+      # 20261231000500: corregir una lectura capturada con error. La lectura y su
+      # cálculo son inmutables por UPDATE; `agua_lectura_corregir` es la ÚNICA
+      # función que enciende la llave de corrección, y sólo con el permiso
+      # `agua.tabla.correct` (o dueño/admin), con motivo, sobre una lectura
+      # pendiente y sin factura ni pagos. Recalcula consumo e importe con la
+      # tarifa del contador, recalcula la lectura siguiente si está pendiente (si
+      # no, rechaza) y deja la fila en `agua_lecturas_correcciones`, que nadie
+      # puede escribir a mano. CONTROL NEGATIVO: quince mutantes.
+      - name: Agua — corregir una lectura queda documentado y sólo con permiso
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55601
+        run: supabase/tests/lectura_corregir/run.sh
+
       # 20261204000000: mover una unidad de proyecto arrastra sus contadores, y el
       # contador arrastra su historial importado (antes se quedaban en el proyecto
       # viejo y la carga masiva del historial no los reconocía en el nuevo). Corrige
