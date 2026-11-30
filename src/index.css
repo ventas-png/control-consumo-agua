@@ -1336,3 +1336,8 @@ button.turnos-dia {
     display: none !important;
   }
 }
+
+/* Botones de acceso directo del panel de Condominios (AccesosDirectos). */
+.at-acceso { box-shadow: 0 2px 8px rgba(0,0,0,0.06); transition: box-shadow 0.15s, transform 0.15s, border-color 0.15s; }
+.at-acceso:hover { box-shadow: 0 6px 20px rgba(0,0,0,0.1); transform: translateY(-2px); border-color: var(--at-line-strong, var(--at-line)); }
+@media (prefers-reduced-motion: reduce) { .at-acceso, .at-acceso:hover { transition: none; transform: none; } }

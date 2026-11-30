@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useMemo, type CSSProperties} from 'react'
-import type { UserSession, Proyecto, Unidad, AppSection } from '../../types'
+import { useNavigate } from 'react-router-dom'
+import type { UserSession, Proyecto, Unidad } from '../../types'
 import { fetchCondominioStatsForProject, fetchCondominioStatsRows } from '../../domain/condominios/queries'
 import { DataTable, type DataTableColumn } from '../shared/DataTable'
+import { AccesosDirectos } from './AccesosDirectos'
 
 interface Props {
   currentUser: UserSession
   proyectos: Proyecto[]
   unidades: Unidad[]
-  onNavigateSection: (s: AppSection) => void
 }
 
 interface ProjectStats {
@@ -27,7 +28,8 @@ const EMPTY_STATS = (): ProjectStats => ({
   comunSinAsignar: 0,
 })
 
-export function CondominiosDashboard({ currentUser, proyectos, unidades, onNavigateSection }: Props) {
+export function CondominiosDashboard({ currentUser, proyectos, unidades }: Props) {
+  const navigate = useNavigate()
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
   const [stats, setStats] = useState<ProjectStats>(EMPTY_STATS())
   const [perProject, setPerProject] = useState<Record<string, ProjectStats>>({})
@@ -122,13 +124,6 @@ export function CondominiosDashboard({ currentUser, proyectos, unidades, onNavig
     { label: 'Comun. sin asignar', value: stats.comunSinAsignar, sub: 'sin agente', icon: '💬', from: 'var(--at-cta)', to: 'var(--at-cta-hover)' },
   ] as const
 
-  const accesos = [
-    { label: 'Visitantes', icon: '👥', section: 'condominios_visitantes' as AppSection },
-    { label: 'Cuotas', icon: '💰', section: 'condominios_cuotas' as AppSection },
-    { label: 'Mantenimiento', icon: '🔧', section: 'condominios_mantenimiento' as AppSection },
-    { label: 'Módulo Completo', icon: '🏢', section: 'condominios' as AppSection },
-  ]
-
   // Rellenos con texto blanco legible en ambos temas y con cualquier marca (--at-cta*);
   // sobre los de estado, --at-on-status (blanco en claro, oscuro en dark: los estados aclaran).
   const cardStyle = (from: string, to: string, ink = 'white'): CSSProperties => ({
@@ -177,24 +172,8 @@ export function CondominiosDashboard({ currentUser, proyectos, unidades, onNavig
         ))}
       </div>
 
-      {/* Accesos rápidos */}
-      <div style={{ marginBottom: '32px' }}>
-        <h3 style={{ fontSize: '13px', fontWeight: 700, color: 'var(--at-ink-3)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Acceso Rápido</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
-          {accesos.map(a => (
-            <button
-              key={a.label}
-              onClick={() => onNavigateSection(a.section)}
-              style={{ padding: '16px', background: 'var(--at-surface)', border: '1px solid var(--at-line)', borderRadius: '12px', cursor: 'pointer', textAlign: 'center', transition: 'box-shadow 0.15s, transform 0.15s', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
-              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 6px 20px rgba(0,0,0,0.1)'; (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-2px)' }}
-              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 2px 8px rgba(0,0,0,0.06)'; (e.currentTarget as HTMLButtonElement).style.transform = '' }}
-            >
-              <div style={{ fontSize: '28px', marginBottom: '8px' }}>{a.icon}</div>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--at-ink-2)' }}>{a.label}</div>
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Accesos directos: por permiso y ordenados por frecuencia de uso */}
+      <AccesosDirectos currentUser={currentUser} onNavigatePath={navigate} />
 
       {/* Tabla por proyecto — F3.9: migrado a <DataTable> shared */}
       {!selectedProjectId && proyectosActivos.length > 1 && Object.keys(perProject).length > 0 && (

@@ -6,6 +6,7 @@
 // Con el memo la dependencia es la lista real y no hay ciclo.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import type { Proyecto, Unidad, UserSession } from '../../../types'
 
 const h = vi.hoisted(() => ({
@@ -35,10 +36,9 @@ function proyecto(id: string, nombre: string, estado = 'activo'): Proyecto {
 
 function dash(proyectos: Proyecto[]) {
   return (
-    <CondominiosDashboard
-      currentUser={currentUser} proyectos={proyectos} unidades={SIN_UNIDADES}
-      onNavigateSection={() => {}}
-    />
+    <MemoryRouter>
+      <CondominiosDashboard currentUser={currentUser} proyectos={proyectos} unidades={SIN_UNIDADES} />
+    </MemoryRouter>
   )
 }
 
