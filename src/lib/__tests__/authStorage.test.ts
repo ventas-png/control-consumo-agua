@@ -10,7 +10,10 @@ const capacitor = vi.hoisted(() => ({
 }))
 vi.mock('@capacitor/core', () => ({ Capacitor: capacitor }))
 
-import { almacenDeSesion, almacenDeSesionSupabase, sesionPersistente } from '../authStorage'
+import {
+  almacenDeSesion, almacenDeSesionSupabase, borrarSesionDeTodosLosAlmacenes,
+  reiniciarAlmacenDeSesion, sesionPersistente,
+} from '../authStorage'
 
 /** jsdom no trae matchMedia. `modo` es el display-mode que reporta el navegador. */
 function simularDisplayMode(modo: 'browser' | 'standalone' | 'fullscreen') {
@@ -82,6 +85,7 @@ describe('almacén de la sesión', () => {
 
   describe('almacenDeSesionSupabase (lo que usa supabase-js)', () => {
     const CLAVE = 'at-prueba-token'
+    beforeEach(() => reiniciarAlmacenDeSesion())
     afterEach(() => {
       window.localStorage.removeItem(CLAVE)
       window.sessionStorage.removeItem(CLAVE)
@@ -101,10 +105,35 @@ describe('almacén de la sesión', () => {
       expect(almacenDeSesionSupabase.getItem(CLAVE)).toBeNull()
     })
 
-    it('cerrar sesión desde una pestaña borra también el token de la app instalada', () => {
+    it('en ese traspaso gana la sesión de la pestaña sobre un token viejo de otra instalación', () => {
+      window.localStorage.setItem(CLAVE, 'de-otra-instalacion')
+      almacenDeSesionSupabase.setItem(CLAVE, 'en-uso')
+      simularDisplayMode('standalone')
+      expect(almacenDeSesionSupabase.getItem(CLAVE)).toBe('en-uso')
+      expect(window.localStorage.getItem(CLAVE)).toBe('en-uso')
+    })
+
+    it('la app instalada a pantalla completa sigue leyendo su sesión de localStorage', () => {
+      simularDisplayMode('standalone')
+      almacenDeSesionSupabase.setItem(CLAVE, 'token')
+      simularDisplayMode('fullscreen')
+      expect(almacenDeSesionSupabase.getItem(CLAVE)).toBe('token')
+      almacenDeSesionSupabase.setItem(CLAVE, 'renovado')
+      expect(window.localStorage.getItem(CLAVE)).toBe('renovado')
+    })
+
+    it('removeItem desde una pestaña (p. ej. un refresco fallido) no toca el token de la app instalada', () => {
       window.localStorage.setItem(CLAVE, 'de-la-app')
       window.sessionStorage.setItem(CLAVE, 'de-la-pestana')
       almacenDeSesionSupabase.removeItem(CLAVE)
+      expect(window.sessionStorage.getItem(CLAVE)).toBeNull()
+      expect(window.localStorage.getItem(CLAVE)).toBe('de-la-app')
+    })
+
+    it('«Cerrar sesión» desde una pestaña borra también el token de la app instalada', () => {
+      window.localStorage.setItem(CLAVE, 'de-la-app')
+      almacenDeSesionSupabase.setItem(CLAVE, 'de-la-pestana')
+      borrarSesionDeTodosLosAlmacenes()
       expect(window.localStorage.getItem(CLAVE)).toBeNull()
       expect(window.sessionStorage.getItem(CLAVE)).toBeNull()
     })

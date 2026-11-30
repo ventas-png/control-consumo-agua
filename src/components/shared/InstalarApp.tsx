@@ -222,7 +222,15 @@ export function InstalarAppAviso() {
   useEffect(() => onCookieConsentSaved(() => setCookiesDecididas(true)), [])
   // «Configurar cookies» reabre el banner en el mismo sitio: el aviso se aparta
   // hasta que se guarde la elección (el banner solo se cierra guardando).
-  useEffect(() => onOpenCookieSettings(() => setCookiesDecididas(false)), [])
+  // Si el usuario había abierto el aviso a mano, lo último que pidió gana.
+  useEffect(
+    () =>
+      onOpenCookieSettings(() => {
+        setCookiesDecididas(false)
+        setPedido(false)
+      }),
+    [],
+  )
 
   useEffect(
     () =>
@@ -234,15 +242,18 @@ export function InstalarAppAviso() {
     [],
   )
 
-  const saleSolito = saleSolo(via) && listo && !cerrado && esTactil()
-  if (!via || !cookiesDecididas || !(pedido || saleSolito)) return null
+  // El aviso que sale solo espera al banner de cookies; el que pide el usuario
+  // con «Instalar la app» se muestra ya, por encima del banner.
+  const saleSolito = saleSolo(via) && listo && !cerrado && cookiesDecididas && esTactil()
+  if (!via || !(pedido || saleSolito)) return null
   const t = COPY[lang]
   // Con el botón «Instalar» no hay pasos que mostrar, aunque se haya pedido verlos.
   const pasosVisibles = verPasos && via !== 'boton'
 
   // Solo se recuerda (30 días) cuando el usuario rechaza el aviso que salió
-  // solo; si lo abrió él con «Instalar la app», cerrarlo no cuenta como rechazo.
-  const cerrar = (recordar = !pedido) => {
+  // solo; si lo abrió él con «Instalar la app», cerrarlo no cuenta como rechazo
+  // (salvo que el aviso ya estuviera saliendo por su cuenta).
+  const cerrar = (recordar = !pedido || saleSolito) => {
     if (recordar) descartarAviso()
     setCerrado(true)
     setPedido(false)
@@ -259,7 +270,7 @@ export function InstalarAppAviso() {
   }
 
   return (
-    <div className="instalar-root">
+    <div className={pedido ? 'instalar-root instalar-root-pedido' : 'instalar-root'}>
       <section className="instalar-card" aria-label={t.region}>
         <button type="button" className="instalar-cerrar" onClick={() => cerrar()} aria-label={t.cerrar}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">

@@ -6,6 +6,7 @@ import {
   findVerifiedTotpFactor,
   isValidTotpCode,
   classifyMfaVerifyError,
+  tokenEsDeContrasena,
 } from '../mfa'
 
 describe('needsTotpStepUp', () => {
@@ -75,5 +76,26 @@ describe('classifyMfaVerifyError', () => {
   it('sin mensaje → genérico', () => {
     expect(classifyMfaVerifyError(null)).toBe('No fue posible verificar el código.')
     expect(classifyMfaVerifyError('')).toBe('No fue posible verificar el código.')
+  })
+})
+
+describe('tokenEsDeContrasena', () => {
+  const jwt = (claims: unknown) =>
+    `x.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.x`
+
+  it('amr con method password → true (también tras un refresco del token)', () => {
+    expect(tokenEsDeContrasena(jwt({ amr: [{ method: 'password', timestamp: 1 }] }))).toBe(true)
+    expect(tokenEsDeContrasena(jwt({ amr: [{ method: 'token_refresh', timestamp: 2 }, { method: 'password', timestamp: 1 }] }))).toBe(true)
+    expect(tokenEsDeContrasena(jwt({ amr: ['password'] }))).toBe(true)
+  })
+  it('entró con Google/Apple (oauth) → false, aunque la cuenta se creara con correo', () => {
+    expect(tokenEsDeContrasena(jwt({ amr: [{ method: 'oauth', timestamp: 1 }] }))).toBe(false)
+  })
+  it('token ausente, sin amr o ilegible → false', () => {
+    expect(tokenEsDeContrasena(undefined)).toBe(false)
+    expect(tokenEsDeContrasena('')).toBe(false)
+    expect(tokenEsDeContrasena(jwt({ sub: 'u1' }))).toBe(false)
+    expect(tokenEsDeContrasena('no-es-un-jwt')).toBe(false)
+    expect(tokenEsDeContrasena('a.%%%.c')).toBe(false)
   })
 })
