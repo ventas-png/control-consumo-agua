@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase'
 import { logSecurityEvent } from '../lib/security'
 import { queryClient } from '../domain/queryClient'
 import { storeSession, clearSession } from '../lib/authSession'
+import { borrarSesionDeTodosLosAlmacenes } from '../lib/authStorage'
 import { updateAppUserName } from '../domain/auth/account'
 import { useOAuthSession } from './auth/useOAuthSession'
 import { useSessionMaintenance } from './auth/useSessionMaintenance'
@@ -61,6 +62,7 @@ export function useAuth() {
       } catch {
         // ignore sign out errors
       }
+      borrarSesionDeTodosLosAlmacenes()
       clearSession()
       // Equipos compartidos: al salir hay que borrar TODO rastro del tenant.
       // signOut() + clearSession() limpian la sesión, pero los datos ya

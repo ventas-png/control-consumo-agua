@@ -9,6 +9,7 @@ import { logSecurityEvent } from '../../lib/security'
 import { getStoredSession, storeSession } from '../../lib/authSession'
 import { buildSessionFromSupabase, refreshSessionFromSupabase, appUserProfileExists } from '../../domain/auth/session'
 import { describeOAuthCallbackError } from '../../domain/auth/oauthCallbackError'
+import { needsTotpStepUp } from '../../domain/auth/mfa'
 
 export type OAuthProvider = 'google' | 'apple' | 'oauth'
 
@@ -48,10 +49,21 @@ async function applyOAuthSession(
   setPendingOAuthUser: (v: PendingOAuthUser | null) => void,
   setLoadingDone: () => void,
   setOauthError: (msg: string) => void,
-): Promise<void> {
-  if (getStoredSession()) return
+): Promise<boolean> {
+  if (getStoredSession()) return true
   const provider = oauthProviderOf(user)
   try {
+    // Login con contraseña que aún debe el segundo factor (token aal1 con un
+    // TOTP enrolado): aquí no se arma la sesión. Mientras se inicia sesión lo
+    // resuelve useCredentialsLogin (pide el código); y un token así que quedó
+    // guardado —se cerró la app en la pantalla del código— no debe abrir la app
+    // al volver: el usuario entra de nuevo con contraseña y código.
+    if (user.app_metadata?.provider === 'email') {
+      const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (needsTotpStepUp(aal)) return true
+    }
+
+
     // Check if an app_users profile already exists for this auth user
     const profileExists = await appUserProfileExists(user.id)
 
@@ -61,13 +73,17 @@ async function applyOAuthSession(
       setPendingOAuthUser({ id: user.id, email: user.email ?? '', full_name: oauthFullNameOf(user), provider })
       setNeedsOnboarding(true)
       setLoadingDone()
-      return
+      return true
     }
 
     const sessionData = await buildSessionFromSupabase(user.id, user.email ?? '', expiresAt)
+    // Mientras se armaba la sesión pudo terminar otro camino (el login del
+    // formulario, otra restauración): el primero que llega se queda.
+    if (getStoredSession()) return true
     storeSession(sessionData)
     setCurrentUser(sessionData)
     await logSecurityEvent('login_success', { email: user.email, provider }, user.id)
+    return true
   } catch (e) {
     // El proveedor ya autenticó al usuario: si aquí no se pudo armar la sesión
     // de la app, dejarlo mudo lo devuelve a la landing sin pista alguna. Se muestra
@@ -83,6 +99,7 @@ async function applyOAuthSession(
     } else {
       setOauthError('No se pudo completar el inicio de sesión. Intente de nuevo.' + (msg ? ` Detalle: ${msg}` : ''))
     }
+    return false
   }
 }
 
@@ -147,8 +164,28 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void) {
       // App nativa o web instalada abierta sin señal: el token sigue guardado,
       // pero la sesión de la app (sessionStorage) no. Al volver la conexión se
       // reconstruye, en vez de dejar al usuario en el login hasta que reabra.
-      window.addEventListener('online', restaurar, { once: true })
-      return () => window.removeEventListener('online', restaurar)
+      // El evento `online` suele llegar antes de que la red sirva de verdad
+      // (portal cautivo, enlace lento): si falla se reintenta unas veces, y en
+      // silencio, porque el usuario no pidió nada y no debe ver un error de login.
+      let reintentos = 0
+      let espera: ReturnType<typeof setTimeout> | undefined
+      const reintentar = () => {
+        if (reintentos++ < 3) espera = setTimeout(alVolver, 10_000)
+      }
+      const alVolver = () => {
+        clearTimeout(espera)
+        if (getStoredSession()) return
+        supabase.auth.getSession().then(async ({ data: { session } }) => {
+          if (!session?.user) { reintentar(); return }
+          const ok = await applyOAuthSession(session.user, session.expires_at, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => undefined, () => undefined)
+          if (!ok) reintentar()
+        }).catch(reintentar)
+      }
+      window.addEventListener('online', alVolver)
+      return () => {
+        window.removeEventListener('online', alVolver)
+        clearTimeout(espera)
+      }
     }
 
     restaurar()

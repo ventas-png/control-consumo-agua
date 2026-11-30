@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('../../../lib/supabase', () => ({
-  supabase: { auth: { getSession: vi.fn(), onAuthStateChange: vi.fn(), getUser: vi.fn(), signOut: vi.fn() } },
+  supabase: { auth: { getSession: vi.fn(), onAuthStateChange: vi.fn(), getUser: vi.fn(), signOut: vi.fn(), mfa: { getAuthenticatorAssuranceLevel: vi.fn() } } },
   getOAuthCallbackError: () => null,
 }))
 vi.mock('../../../lib/security', () => ({ logSecurityEvent: vi.fn(async () => undefined) }))

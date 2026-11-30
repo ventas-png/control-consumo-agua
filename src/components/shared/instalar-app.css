@@ -20,6 +20,10 @@
   pointer-events: none;
 }
 
+/* Abierto por el usuario con «Instalar la app»: por encima del banner de cookies
+   (1000), que ocupa el mismo sitio. */
+.instalar-root-pedido { z-index: 1001; }
+
 .instalar-card {
   pointer-events: auto;
   position: relative;

@@ -39,34 +39,71 @@ export function almacenDeSesion(): Storage {
   return sesionPersistente() ? window.localStorage : window.sessionStorage
 }
 
+// Una vez que la página ha sido «app» (nativa o instalada) lo sigue siendo hasta
+// recargar. Sin esto, poner la app instalada a pantalla completa (F11, un video)
+// —que `estaInstalada()` no cuenta como instalada, a propósito— mandaría las
+// lecturas a un sessionStorage vacío y la sesión desaparecería.
+let fijadaPersistente = false
+function persistenteAhora(): boolean {
+  if (!fijadaPersistente && sesionPersistente()) fijadaPersistente = true
+  return fijadaPersistente
+}
+
+// Claves que supabase-js ha usado en esta página (token, code-verifier…), para
+// poder borrarlas de los dos almacenes al cerrar sesión.
+const clavesVistas = new Set<string>()
+
 /**
- * Lo que se le pasa a supabase-js. Decide el almacén en CADA operación, no una
- * vez al arrancar, por dos casos en que la pestaña y la app instalada se cruzan
- * (en Android y en Chrome/Edge de escritorio comparten localStorage):
+ * Lo que se le pasa a supabase-js. Decide el almacén en cada operación, no una
+ * vez al arrancar: al instalar en escritorio, Chrome mueve la pestaña a la
+ * ventana de la app SIN recargar, y la sesión que estaba en sessionStorage tiene
+ * que pasar a localStorage o moriría al cerrar la ventana. En ese traspaso manda
+ * la sesión de la pestaña (la que está en uso), aunque en localStorage quedara
+ * un token de una instalación anterior.
  *
- *   - Al instalar en escritorio, Chrome mueve la pestaña a la ventana de la app
- *     SIN recargar. La sesión que estaba en sessionStorage se pasa a
- *     localStorage en la siguiente lectura; si no, moriría al cerrar la ventana.
- *   - «Cerrar sesión» borra el token de los DOS almacenes: desde una pestaña
- *     también se lleva el que dejó la app instalada (o una ya desinstalada).
+ * `removeItem` solo toca el almacén en uso: supabase-js también lo llama por su
+ * cuenta (un refresco que falla), y una pestaña no debe llevarse así la sesión
+ * de la app instalada, con la que comparte localStorage en Android y en
+ * Chrome/Edge de escritorio. Para «Cerrar sesión» está
+ * `borrarSesionDeTodosLosAlmacenes`.
  */
 export const almacenDeSesionSupabase: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
   getItem(clave) {
-    if (!sesionPersistente()) return window.sessionStorage.getItem(clave)
-    const guardado = window.localStorage.getItem(clave)
-    if (guardado !== null) return guardado
+    clavesVistas.add(clave)
+    if (!persistenteAhora()) return window.sessionStorage.getItem(clave)
     const dePestana = window.sessionStorage.getItem(clave)
-    if (dePestana !== null) {
-      window.localStorage.setItem(clave, dePestana)
-      window.sessionStorage.removeItem(clave)
-    }
+    if (dePestana === null) return window.localStorage.getItem(clave)
+    window.localStorage.setItem(clave, dePestana)
+    window.sessionStorage.removeItem(clave)
     return dePestana
   },
   setItem(clave, valor) {
-    almacenDeSesion().setItem(clave, valor)
+    clavesVistas.add(clave)
+    ;(persistenteAhora() ? window.localStorage : window.sessionStorage).setItem(clave, valor)
   },
   removeItem(clave) {
+    clavesVistas.add(clave)
+    window.sessionStorage.removeItem(clave)
+    if (persistenteAhora()) window.localStorage.removeItem(clave)
+  },
+}
+
+/**
+ * «Cerrar sesión»: borra el token de los DOS almacenes. Desde una pestaña
+ * también se lleva el que dejó la app instalada (o una ya desinstalada), para
+ * que en un equipo compartido no quede la sesión de nadie. Llamar después de
+ * `supabase.auth.signOut()`.
+ */
+export function borrarSesionDeTodosLosAlmacenes(): void {
+  if (typeof window === 'undefined') return
+  for (const clave of clavesVistas) {
     window.localStorage.removeItem(clave)
     window.sessionStorage.removeItem(clave)
-  },
+  }
+}
+
+/** Solo para pruebas: olvida que la página fue «app» y las claves vistas. */
+export function reiniciarAlmacenDeSesion(): void {
+  fijadaPersistente = false
+  clavesVistas.clear()
 }
