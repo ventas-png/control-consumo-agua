@@ -72,6 +72,7 @@ import type {
 // viven ahora en tabRegistry.tsx (declarativo, type-checked, agregar/
 // quitar tab no toca este archivo).
 import { useParams, useNavigate } from 'react-router-dom'
+import { claveUsoCondominios, registrarUso } from '../../lib/usoSecciones'
 import { TAB_REGISTRY, TAB_BY_ID, tabToPath, pathParamToTab, type CondominioTab, type CondominiosTabContext } from './tabRegistry'
 // Shown while a lazily-loaded tab chunk is fetched. Each tab is code-split, so
 // only the active tab's JS is downloaded instead of one ~2 MB bundle.
@@ -745,6 +746,14 @@ function CondominiosSectionInner({ proyectos, unidades, currentUser }: Props) {
   useEffect(() => {
     track('condominios_tab_viewed', { tab: activeTab, section: activeSection })
   }, [activeTab, activeSection])
+
+  // Frecuencia de uso por usuario: ordena los accesos rápidos del panel
+  // (AccesosDirectos). Solo cuentan las pantallas que el usuario sí puede ver.
+  const usoUserId = currentUser.user_id
+  const puedeVerActiva = canViewCondominiosTabByPermission(currentUser, activeTab)
+  useEffect(() => {
+    if (puedeVerActiva) registrarUso(claveUsoCondominios(usoUserId), activeTab)
+  }, [activeTab, usoUserId, puedeVerActiva])
 
   const unidadesProyecto = unidades.filter(u => u.project_id === selectedProyectoId)
   const proyectoActual = proyectos.find(p => p.id === selectedProyectoId)
