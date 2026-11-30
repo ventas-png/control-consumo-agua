@@ -22,6 +22,7 @@ import {
 } from '../../../domain/condominios/strImportacion'
 import { ArchivoImportacionError, MAX_BYTES_ARCHIVO } from '../../../domain/proveedores/importacion'
 import type { VistaPreviaImportacionSTR } from '../../../types'
+import { etiquetaPais } from '../../../domain/shared/paises'
 import { btnLink, btnPrimario, btnSecundario, input } from '../../contabilidad/ui'
 
 interface Props {
@@ -219,6 +220,7 @@ export function ImportarReservasSTRModal({ proyectoId, proyectoNombre, moneda, o
                       <td style={{ padding: 4 }}>{f.datos?.unidad ?? o.unidad ?? ''}</td>
                       <td style={{ padding: 4 }}>
                         {f.datos?.huesped_nombre ?? o.huesped_nombre ?? ''}
+                        {f.datos?.huesped_pais && <div style={{ color: 'var(--at-ink-3)' }}>{etiquetaPais(f.datos.huesped_pais)}</div>}
                         {f.errores.length > 0 && (
                           <ul style={{ margin: '4px 0 0', paddingLeft: 16, color: 'var(--at-danger)' }}>
                             {f.errores.map((e, i) => <li key={i}><strong>{e.campo}:</strong> {e.mensaje}</li>)}

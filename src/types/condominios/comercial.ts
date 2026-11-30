@@ -50,6 +50,8 @@ export interface FilaImportacionSTR {
     huesped_nombre: string
     huesped_email: string | null
     huesped_telefono: string | null
+    /** ISO 3166-1 alfa-2 (20261231000800); null = sin país. */
+    huesped_pais?: string | null
     fecha_entrada: string
     fecha_salida: string
     noches: number

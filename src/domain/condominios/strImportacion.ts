@@ -17,6 +17,7 @@ import {
   type Plantilla,
 } from '../proveedores/importacion'
 import type { ResultadoImportacionSTR, VistaPreviaImportacionSTR } from '../../types'
+import { codigoDePais } from '../shared/paises'
 
 export const MAX_FILAS_STR = 500
 
@@ -30,6 +31,7 @@ export const PLANTILLA_RESERVAS_STR: Plantilla = {
     { key: 'huesped_nombre', requerida: true, ayuda: 'Nombre del huésped principal (2–150 caracteres).', ejemplos: ['Ana López', 'Luis Gómez'] },
     { key: 'huesped_email', ayuda: 'Correo del huésped (opcional).', ejemplos: ['ana@correo.example', ''] },
     { key: 'huesped_telefono', identificador: true, ayuda: 'Teléfono (texto, puede llevar +).', ejemplos: ['+502 5555 0001', ''] },
+    { key: 'huesped_pais', ayuda: 'País de procedencia (opcional): nombre en español (Guatemala, Estados Unidos, EEUU) o código de dos letras (GT, US).', ejemplos: ['Guatemala', 'US'] },
     { key: 'fecha_entrada', requerida: true, ayuda: 'AAAA-MM-DD.', ejemplos: ['2026-12-10', '2026-12-20'] },
     { key: 'fecha_salida', requerida: true, ayuda: 'AAAA-MM-DD, posterior a la entrada (al menos una noche).', ejemplos: ['2026-12-12', '2026-12-25'] },
     { key: 'hora_llegada_estimada', ayuda: 'HH:MM (opcional).', ejemplos: ['15:00', ''] },
@@ -52,6 +54,7 @@ export const PLANTILLA_RESERVAS_STR: Plantilla = {
     'Un código de confirmación ya usado por una reserva no cancelada del proyecto (o repetido en el archivo) rechaza la fila; un solape de fechas con otra reserva de la misma unidad solo avisa.',
     'Si UNA fila tiene error no se guarda ninguna: la carga es todo o nada.',
     'Cargar dos veces el mismo contenido en el mismo proyecto se rechaza mientras sus reservas sigan ahí.',
+    'El país se guarda como código de dos letras: «Guatemala» o «gt» quedan como GT. Un país que no se reconoce rechaza la fila.',
     'Los códigos y teléfonos se leen como TEXTO. No se admiten fórmulas: pega valores. No incluyas columnas de estado ni identificadores: se rechazan.',
     `Máximo ${MAX_FILAS_STR} filas por carga.`,
   ],
@@ -66,7 +69,19 @@ export async function leerArchivoReservasSTR(nombre: string, buffer: ArrayBuffer
   if (leido.filas.length > MAX_FILAS_STR) {
     throw new ArchivoImportacionError(`El archivo tiene ${leido.filas.length} filas y el máximo es ${MAX_FILAS_STR} por carga: divídelo.`)
   }
-  return leido
+  return { ...leido, filas: leido.filas.map(paisComoCodigo) }
+}
+
+/**
+ * El servidor guarda el país como código ISO de dos letras: aquí se traduce lo que
+ * escribe una persona («Guatemala», «EEUU», «gt»). Lo que no se reconoce se manda tal
+ * cual, para que la vista previa lo marque como error de esa fila.
+ */
+export function paisComoCodigo(fila: Record<string, string>): Record<string, string> {
+  const texto = fila.huesped_pais
+  if (texto === undefined || texto.trim() === '') return fila
+  const codigo = codigoDePais(texto)
+  return codigo ? { ...fila, huesped_pais: codigo } : fila
 }
 
 export async function previsualizarReservasSTR(projectId: string, filas: Record<string, string>[], archivo: string): Promise<VistaPreviaImportacionSTR> {
