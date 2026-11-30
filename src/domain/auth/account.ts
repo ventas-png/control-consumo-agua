@@ -8,6 +8,7 @@ import { reportDegradedQuery } from '../queryFetch'
 import { extractFunctionError } from '../functionError'
 import { supabase } from '../../lib/supabase'
 import { clearSession } from '../../lib/authSession'
+import { borrarSesionDeTodosLosAlmacenes } from '../../lib/authStorage'
 import { queryClient } from '../queryClient'
 
 /** Respuesta común de las Edge Functions de cuenta. */
@@ -120,11 +121,13 @@ export async function hasActiveSession(): Promise<boolean> {
 /** Cierra la sesión local (sign-out simple). */
 export async function signOut(): Promise<void> {
   await supabase.auth.signOut()
+  borrarSesionDeTodosLosAlmacenes()
 }
 
 /** Cierra TODAS las sesiones del usuario (tras cambiar la contraseña). */
 export async function signOutGlobal(): Promise<void> {
   await supabase.auth.signOut({ scope: 'global' })
+  borrarSesionDeTodosLosAlmacenes()
 }
 
 /** Proveedor de auth del usuario actual ('email' | 'google' | …); undefined si no hay sesión. */
@@ -212,6 +215,7 @@ export async function signOutAfterOwnAccountDeleted(
   } catch {
     // la identidad ya no existe; el rastro local se limpia igual
   }
+  borrarSesionDeTodosLosAlmacenes()
   clearSession()
   queryClient.clear()
   if (typeof caches !== 'undefined') {

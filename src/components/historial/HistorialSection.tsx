@@ -9,7 +9,7 @@ import { DataTable, type DataTableColumn, Icon, PhotoLightbox } from '../shared'
 import { UsuarioChip } from '../shared/UsuarioChip'
 import { EditModal } from '../shared/EditModal'
 import { Button } from '../shared/Button'
-import { formatDate, formatCurrency, formatNumber } from '../../lib/format'
+import { formatDate, formatDateTime, formatCurrency, formatNumber, hoyLocalISO } from '../../lib/format'
 import {
   registroCoincide,
   numeroContadorDeRegistro,
@@ -19,7 +19,12 @@ import {
 import { tint } from '../shared/statusTone'
 import { fetchHistorialLecturasProyectoResultado, type HistorialLectura } from '../../domain/agua/historialLecturas'
 import { filasDeHistorial, ESTADO_HISTORICO, type FilaLectura } from '../../lib/historialImportado'
+import { TabStrip } from '../shared/TabStrip'
+import { CorregirLecturaModal } from './CorregirLecturaModal'
+import { fetchCorreccionesDeRegistro, type CorreccionLectura } from '../../domain/agua/correcciones'
 
+// La pestaña de análisis trae Chart.js: se baja sólo cuando se abre.
+const AnalisisLecturasPanel = lazy(() => import('./AnalisisLecturasPanel').then(m => ({ default: m.AnalisisLecturasPanel })))
 const CargaMasivaLecturasModal = lazy(() => import('../lecturas/CargaMasivaLecturasModal').then(m => ({ default: m.CargaMasivaLecturasModal })))
 const ImportHistorialLecturasModal = lazy(() => import('../contadores/ImportHistorialLecturasModal').then(m => ({ default: m.ImportHistorialLecturasModal })))
 
@@ -44,6 +49,13 @@ interface Props {
   tarifas?: Tarifa[]
   onRegistroAdded?: (registro: Registro) => void
   onContadorUpdated?: (id: string, partial: Partial<Contador>) => void
+  /**
+   * Puede corregir el valor de una lectura pendiente (permiso «Corregir
+   * lecturas»; dueño y admin lo tienen siempre). La base lo vuelve a comprobar.
+   */
+  canCorregir?: boolean
+  /** Tras una corrección: la lectura (y la siguiente, si se recalculó) ya como quedaron. */
+  onRegistroCorregido?: (registro: Partial<Registro> & { id: string }) => void
 }
 
 const ESTADO_PILL: Record<string, { bg: string; color: string; icon: string }> = {
@@ -88,7 +100,19 @@ export function HistorialSection({
   tarifas = [],
   onRegistroAdded,
   onContadorUpdated,
+  canCorregir = false,
+  onRegistroCorregido,
 }: Props) {
+  // «Lecturas» es la tabla de siempre; «Análisis gráfico» las grafica por
+  // proyecto, unidad o contador sin tener que bajar el Excel.
+  const [vista, setVista] = useState<'lecturas' | 'analisis'>('lecturas')
+  // Una vez abierto, el análisis se queda montado (oculto en la otra pestaña)
+  // para no perder sus filtros al ir y volver de la tabla.
+  const [analisisAbierto, setAnalisisAbierto] = useState(false)
+  function cambiarVista(v: 'lecturas' | 'analisis') {
+    setVista(v)
+    if (v === 'analisis') setAnalisisAbierto(true)
+  }
   const [filtroTexto, setFiltroTexto] = useState('')
   const [filtroEstado, setFiltroEstado] = useState('')
   const [filtroProyecto, setFiltroProyecto] = useState('')
@@ -104,6 +128,8 @@ export function HistorialSection({
   // por id; nunca viaja en el listado — ver domain/agua/queries.ts).
   const [photoModal, setPhotoModal] = useState<{ registroId: string; label: string } | null>(null)
   const [savingEstado, setSavingEstado] = useState(false)
+  // Lectura cuyo valor se está corrigiendo (por id, como el detalle).
+  const [corregirId, setCorregirId] = useState<string | null>(null)
   const [showFilters, setShowFilters] = useState(false)
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table')
   const [currentPage, setCurrentPage] = useState(1)
@@ -267,6 +293,33 @@ export function HistorialSection({
     notify({ variant: 'success', title: 'Lectura eliminada', duration: 1500 })
   }, [onRegistroDeleted])
 
+  // Excel con lo que la tabla muestra ahora: las filas filtradas (todas las
+  // páginas) y una hoja de resumen con los filtros y los totales.
+  const [exportandoExcel, setExportandoExcel] = useState(false)
+  async function descargarExcel() {
+    if (exportandoExcel || filtrados.length === 0) return
+    setExportandoExcel(true)
+    try {
+      const filtros: HistorialFiltros = {
+        texto: filtroTexto, estado: filtroEstado, proyecto: filtroProyecto,
+        unidad: filtroUnidad, tipoAgua: filtroTipoAgua,
+        fechaInicio: filtroFechaInicio, fechaFin: filtroFechaFin,
+      }
+      const [{ writeXlsx }, { hojasExcelHistorial, nombreArchivoHistorial }] = await Promise.all([
+        import('../../lib/xlsx'),
+        import('../../lib/historialExcel'),
+      ])
+      const hojas = hojasExcelHistorial(filtrados, filtros, {
+        contadoresById, unidades, proyectos, moneda, totalDe: getTotal, tiposAgua: TIPO_AGUA_LABELS,
+      })
+      await writeXlsx(nombreArchivoHistorial(filtros, proyectos, hoyLocalISO()), hojas)
+    } catch (err) {
+      notify({ variant: 'error', title: 'No se pudo generar el Excel', text: err instanceof Error ? err.message : 'Intente de nuevo.' })
+    } finally {
+      setExportandoExcel(false)
+    }
+  }
+
   function resetFiltros() {
     setFiltroTexto(''); setFiltroEstado(''); setFiltroProyecto('')
     setFiltroUnidad(''); setFiltroTipoAgua('')
@@ -398,6 +451,8 @@ export function HistorialSection({
 
   const detalle = detalleId ? filas.find(r => r.id === detalleId) ?? null : null
   const registroEnEdicion = editModal ? registros.find(r => r.id === editModal.registroId) ?? null : null
+  const puedeCorregir = canCorregir && !!onRegistroCorregido && userRole !== 'viewer'
+  const registroACorregir = corregirId ? registros.find(r => r.id === corregirId) ?? null : null
 
   return (
     // Padding y radio menores en el teléfono: con 32px fijos la tabla y los
@@ -406,9 +461,10 @@ export function HistorialSection({
       {/* Header: en el teléfono el título va en su propia línea y los botones
           en una fila que puede partirse (antes el título ocupaba tres líneas y
           el botón PDF quedaba cortado). */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 20, paddingBottom: 12, borderBottom: '2px solid var(--at-line)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <span style={{ fontSize: 20, fontWeight: 700, flex: '1 1 240px', minWidth: 0 }}>📊 Historial de Lecturas</span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {/* Las acciones son de la tabla: en el análisis no aplican. */}
+        {vista === 'lecturas' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {puedeCarga && (
             <button
               type="button"
@@ -441,6 +497,15 @@ export function HistorialSection({
             <button onClick={() => setViewMode('cards')} aria-label="Vista de tarjetas" aria-pressed={viewMode === 'cards'} title="Vista de tarjetas" style={viewBtnStyle(viewMode === 'cards')}>🎴</button>
           </div>
           <button
+            type="button"
+            onClick={() => void descargarExcel()}
+            disabled={exportandoExcel || filtrados.length === 0}
+            title={filtrados.length === 0
+              ? 'No hay lecturas con estos filtros'
+              : `Descargar las ${filtrados.length} lecturas que se ven con estos filtros`}
+            style={{ padding: '10px 20px', background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: 'none', borderRadius: 10, fontWeight: 600, cursor: exportandoExcel ? 'wait' : filtrados.length === 0 ? 'not-allowed' : 'pointer', opacity: filtrados.length === 0 ? 0.6 : 1, fontSize: 14, whiteSpace: 'nowrap' }}
+          >{exportandoExcel ? 'Generando…' : '📊 Excel'}</button>
+          <button
             onClick={async () => {
               const { exportarPDFGlobal } = await import('../../lib/pdf')
               const numeroContadorById = new Map(contadores.map(c => [c.id, c.numero_serie]))
@@ -448,9 +513,36 @@ export function HistorialSection({
             }}
             style={{ padding: '10px 20px', background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', fontSize: 14, whiteSpace: 'nowrap' }}
           >📄 PDF</button>
-        </div>
+        </div>}
       </div>
 
+      <TabStrip
+        items={[
+          { id: 'lecturas', label: 'Lecturas', icon: '📋' },
+          { id: 'analisis', label: 'Análisis gráfico', icon: '📈' },
+        ]}
+        value={vista}
+        onChange={cambiarVista}
+        ariaLabel="Vistas del historial de lecturas"
+        marginBottom={20}
+      />
+
+      {analisisAbierto && (
+        <div hidden={vista !== 'analisis'}>
+          <Suspense fallback={<p role="status" style={{ color: 'var(--at-ink-3)', fontSize: 14 }}>Cargando el análisis…</p>}>
+            <AnalisisLecturasPanel
+              registros={registros}
+              contadores={contadores}
+              unidades={unidades}
+              clientes={clientes}
+              proyectos={proyectos}
+              tiposAgua={TIPO_AGUA_LABELS}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {vista === 'lecturas' && <>
       {/* Stats — derivados del filtered set. Tres por fila en escritorio
           (totales arriba, por estado abajo) y dos en el teléfono: uno por fila
           eran seis tarjetas altas antes de la primera lectura. */}
@@ -625,6 +717,7 @@ export function HistorialSection({
           onChange={setCurrentPage}
         />
       )}
+      </>}
 
       {/* Detalle de la lectura en ventana (antes se desplegaba dentro de la
           fila y en el teléfono se salía por la derecha). */}
@@ -658,6 +751,11 @@ export function HistorialSection({
                 )}
                 <Button variant="secondary" onClick={() => setPhotoModal({ registroId: detalle.id, label: fotoLabel(detalle) })} aria-label="Ver imagen de la lectura">🖼️ Imagen</Button>
                 <Button variant="secondary" onClick={() => enviarWhatsApp(detalle)} aria-label="Enviar por WhatsApp">💬 WhatsApp</Button>
+                {/* Sólo lo pendiente se corrige: lo cobrado o facturado ya salió
+                    con ese valor. La base aplica la misma regla. */}
+                {puedeCorregir && detalle.estado === 'pendiente' && (
+                  <Button variant="secondary" onClick={() => setCorregirId(detalle.id)} aria-label="Corregir lectura">✏️ Corregir lectura</Button>
+                )}
                 {canEdit && (
                   <Button
                     variant="warning"
@@ -722,6 +820,20 @@ export function HistorialSection({
         </EditModal>
       )}
 
+      {registroACorregir && (
+        <CorregirLecturaModal
+          registro={registroACorregir}
+          numeroContador={numeroContadorDeRegistro(registroACorregir, contadoresById)}
+          siguiente={lecturaSiguiente(registroACorregir, registros)}
+          onClose={() => setCorregirId(null)}
+          onCorregida={({ registro, siguiente }) => {
+            onRegistroCorregido?.(registro)
+            if (siguiente) onRegistroCorregido?.(siguiente)
+            setCorregirId(null)
+          }}
+        />
+      )}
+
       {/* Lightbox de la foto de la lectura — baja la imagen bajo demanda por id */}
       {photoModal && (
         <PhotoLightbox
@@ -764,6 +876,22 @@ export function HistorialSection({
 }
 
 // Etiqueta del visor de foto: cliente + fecha de la lectura.
+/**
+ * La lectura posterior del mismo contador, si hay: corregir una lectura cambia
+ * la «anterior» de la que sigue. Sólo para avisar; la base decide cuál es.
+ */
+export function lecturaSiguiente(r: Registro, registros: Registro[]): Registro | null {
+  if (!r.contador_id) return null
+  const clave = (x: Registro) => `${x.fecha ?? ''}|${x.created_at ?? ''}|${x.id}`
+  const propia = clave(r)
+  let mejor: Registro | null = null
+  for (const x of registros) {
+    if (x.contador_id !== r.contador_id || x.id === r.id || clave(x) <= propia) continue
+    if (!mejor || clave(x) < clave(mejor)) mejor = x
+  }
+  return mejor
+}
+
 function fotoLabel(r: Registro): string {
   return `${r.cliente_nombre ?? 'Lectura'} · ${formatDate(r.fecha)}`
 }
@@ -777,6 +905,15 @@ function fotoLabel(r: Registro): string {
 function RegistroDetalle({ registro: r, moneda, total, numeroContador }: {
   registro: Registro; moneda: string; total: number; numeroContador: string | null
 }) {
+  // Se vuelve a pedir cuando cambia el valor: una corrección recién hecha
+  // aparece sin cerrar la ventana.
+  const [correcciones, setCorrecciones] = useState<CorreccionLectura[]>([])
+  useEffect(() => {
+    let vigente = true
+    fetchCorreccionesDeRegistro(r.id).then(filas => { if (vigente) setCorrecciones(filas) })
+    return () => { vigente = false }
+  }, [r.id, r.lectura_actual])
+
   const periodo = r.fecha_lectura_anterior
     ? `${formatDate(r.fecha_lectura_anterior)} → ${formatDate(r.fecha)}`
     : formatDate(r.fecha)
@@ -812,6 +949,28 @@ function RegistroDetalle({ registro: r, moneda, total, numeroContador }: {
         <div style={{ background: 'var(--at-surface-2)', borderRadius: 8, padding: '10px 12px' }}>
           <div style={detailLabelStyle}>📝 Notas</div>
           <div style={{ fontSize: 13.5, color: 'var(--at-ink)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notas}</div>
+        </div>
+      )}
+
+      {correcciones.length > 0 && (
+        <div style={{ background: 'var(--at-warning-tint)', borderRadius: 8, padding: '10px 12px' }} data-testid="correcciones-lectura">
+          <div style={{ ...detailLabelStyle, color: 'var(--at-warning-strong)' }}>
+            ✏️ Lectura corregida ({correcciones.length} {correcciones.length === 1 ? 'vez' : 'veces'})
+          </div>
+          <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {correcciones.map(c => (
+              <li key={c.id} style={{ fontSize: 13, color: 'var(--at-ink)', overflowWrap: 'anywhere' }}>
+                <div>
+                  <strong>{formatNumber(c.lectura_antes, 0)} → {formatNumber(c.lectura_despues, 0)}</strong>
+                  {c.monto_antes != null && <> · {formatCurrency(c.monto_antes, moneda)} → {formatCurrency(c.monto_despues, moneda)}</>}
+                </div>
+                <div style={{ color: 'var(--at-ink-2)' }}>
+                  {c.corregido_por_nombre ?? 'Usuario'} · {formatDateTime(c.corregido_at)}
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>Motivo: {c.motivo}</div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

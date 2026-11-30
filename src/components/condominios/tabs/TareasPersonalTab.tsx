@@ -1,5 +1,5 @@
 import { hoyLocalISO, formatFechaCalendario } from '../../../lib/format'
-import { useState, useEffect, useMemo, useCallback, type CSSProperties } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties } from 'react'
 import { notify, confirm } from '../../shared/Dialog'
 import { openPromptDialog } from '../../shared/PromptDialog'
 import {
@@ -9,20 +9,21 @@ import {
   deleteCondominioRow,
   cerrarTareaYConsumir,
 } from '../../../domain/condominios/tabMutations'
-import { fetchHerramientasDePlantillas, fetchInsumosDeTareas } from '../../../domain/condominios/tabQueries'
+import { fetchHerramientasDelTurno, fetchInsumosDeTareas } from '../../../domain/condominios/tabQueries'
 import { evidenciaSuficiente, esErrorDeEvidencia } from '../../../domain/condominios/evidencia'
 import {
-  paradasDelTurno, preparacionDelTurno, siguientePendiente,
+  estadoVisibleDelTurno, paradasDelTurno, preparacionDelTurno, puntajeCierre, siguientePendiente, tareaOpcional,
 } from '../../../domain/condominios/ejecucionGuiada'
 import { MultiImageUploader } from '../../shared/ImageUploader'
 import { EditModal } from '../../shared/EditModal'
 import { PreparacionTurno } from './turno/PreparacionTurno'
 import { EjecucionGuiada } from './turno/EjecucionGuiada'
+import { AYUDA_OPCIONAL, chipOpcional } from './turno/opcional'
 import type {
   BloqueTurno, TareaBloque, PlantillaTareaCargo,
   PersonalCondominio, AreaCondominio, TareaBloqueSuministro,
   EstadoBloqueTurno, TurnoTipo, EstadoTareaBloque,
-  CargoCatalogo, PlantillaTareaHerramienta,
+  CargoCatalogo, HerramientaDelTurno,
 } from '../../../types'
 import { etiquetaCargo } from '../../../domain/condominios/rrhhCatalogos'
 
@@ -90,6 +91,9 @@ const campoTarea: CSSProperties = {
   width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: '1.5px solid var(--at-warning-border)',
   borderRadius: '8px', fontSize: '13.5px', background: 'var(--at-warning-tint)',
 }
+
+/** Las columnas de la tarea que se guardan al instante, cada vez con su valor entero. */
+type ColumnaEnOrden = 'checklist_completado' | 'foto_urls' | 'evidencia_texto'
 
 /** El mapa sin esa clave (para soltar lo local de una tarea). */
 function sin<T>(m: Record<string, T>, clave: string): Record<string, T> {
@@ -198,7 +202,7 @@ export function TareasPersonalTab({
   // cuando la persona confirma que lo tiene.
   const [preparandoDe, setPreparandoDe] = useState<string | null>(null)
   const [herramientasPrep, setHerramientasPrep] = useState<
-    { bloqueId: string; lista: PlantillaTareaHerramienta[] | null; error: string | null } | null
+    { bloqueId: string; lista: HerramientaDelTurno[] | null; error: string | null } | null
   >(null)
   const [iniciando, setIniciando] = useState(false)
 
@@ -206,8 +210,12 @@ export function TareasPersonalTab({
     setBloqueAbierto(bloqueId)
     setPreparandoDe(bloqueId)
     setHerramientasPrep({ bloqueId, lista: null, error: null })
-    const ids = [...new Set(tareasDeBloque(bloqueId).map(t => t.plantilla_id).filter((x): x is string => !!x))]
-    const { herramientas, error } = await fetchHerramientasDePlantillas(ids)
+    // Por la RPC del turno y no con el embed del catálogo: a quien sólo tiene
+    // Limpieza la RLS de Equipos le dejaba la herramienta sin nombre
+    // (20261230000500). Un turno sin actividades no pide nada: no se consulta.
+    const { herramientas, error } = tareasDeBloque(bloqueId).some(t => t.plantilla_id)
+      ? await fetchHerramientasDelTurno(bloqueId)
+      : { herramientas: [], error: null }
     setHerramientasPrep(h => (h?.bloqueId === bloqueId ? { bloqueId, lista: herramientas, error: error?.message ?? null } : h))
   }
 
@@ -226,8 +234,8 @@ export function TareasPersonalTab({
     // Con lo ya guardado en esta sesión: la última tarea del paso a paso puede
     // no haber vuelto todavía en la recarga, y el puntaje saldría corto.
     const ts = tareasDeBloque(id).map(t => (estadoLocal[t.id] ? { ...t, estado: estadoLocal[t.id] } : t))
-    const completadas = ts.filter(t => t.estado === 'completada' || t.estado === 'con_observacion').length
-    const puntaje = ts.length > 0 ? Math.round((completadas / ts.length) * 100) : 0
+    // La opcional sin hacer no resta; hecha, suma (puntajeCierre).
+    const { puntaje } = puntajeCierre(ts)
     const { error } = await updateCondominioRow('bloques_turno', id, {
       estado, cerrado_en: new Date().toISOString(), puntaje_completitud: puntaje,
     })
@@ -235,6 +243,30 @@ export function TareasPersonalTab({
     if (error) { notify({ variant: 'error', title: 'No se pudo cerrar el turno', text: error.message }); return }
     setEstadoBloqueLocal(m => ({ ...m, [id]: estado }))
     onRefresh()
+  }
+
+  /**
+   * «✓ Cerrar turno», del encabezado o del resumen del paso a paso.
+   *
+   * Cerrar no tiene vuelta atrás desde la pantalla: lo que quede pendiente
+   * pasa a contar como atrasado en Limpieza y el puntaje sale con lo hecho.
+   * Por eso, si queda algo, se pregunta; si no, se cierra de un toque.
+   */
+  async function pedirCierre(id: string) {
+    // La opcional sin hacer no pasa a atrasadas ni baja el puntaje (20261226000100):
+    // no hay nada que advertir por ella.
+    const pendientes = tareasGuiadas(id).filter(t => t.estado === 'pendiente' && !tareaOpcional(t)).length
+    if (pendientes > 0) {
+      const r = await confirm({
+        title: '¿Cerrar el turno con tareas pendientes?',
+        text: pendientes === 1
+          ? 'Queda 1 tarea pendiente. Si cerrás el turno, pasará a atrasadas y no se puede reabrir desde aquí.'
+          : `Quedan ${pendientes} tareas pendientes. Si cerrás el turno, pasarán a atrasadas y no se puede reabrir desde aquí.`,
+        icon: 'warning', confirmText: 'Cerrar igual', cancelText: 'Seguir en el turno',
+      })
+      if (!r.isConfirmed) return
+    }
+    await cerrarBloque(id, 'completado')
   }
 
   /**
@@ -338,6 +370,15 @@ export function TareasPersonalTab({
   const [fotosLocales, setFotosLocales] = useState<Record<string, string[]>>({})
   const pasosDe = (t: TareaBloque) => pasosLocales[t.id] ?? t.checklist_completado ?? []
   const fotosDe = (t: TareaBloque) => fotosLocales[t.id] ?? t.foto_urls ?? []
+  // Una foto a medio subir todavía no está en ninguna lista: cerrar en ese
+  // momento la dejaba afuera (o decía «Falta evidencia» con la foto en camino),
+  // y la subida terminaba escribiendo sobre una tarea ya cerrada.
+  const [subiendoFotos, setSubiendoFotos] = useState<Record<string, number>>({})
+  const subiendoFoto = (tareaId: string) => (subiendoFotos[tareaId] ?? 0) > 0
+  const marcarSubida = (tareaId: string) => (subiendo: boolean) => setSubiendoFotos(m => {
+    const n = Math.max(0, (m[tareaId] ?? 0) + (subiendo ? 1 : -1))
+    return n > 0 ? { ...m, [tareaId]: n } : sin(m, tareaId)
+  })
   useEffect(() => {
     // Cuando la recarga trae lo mismo, lo local sobra.
     const igual = (a: unknown[] = [], b: unknown[] = []) => a.length === b.length && a.every((x, k) => x === b[k])
@@ -408,29 +449,98 @@ export function TareasPersonalTab({
     [pendientesDe, cantidades],
   )
 
+  // Pasos, fotos y comentario se guardan al instante, y cada guardado manda el
+  // valor ENTERO de su columna: manda el orden en que la base escribe. Con red
+  // lenta, tres pasos tocados seguidos eran tres PATCH en paralelo y ganaba
+  // cualquiera (la pantalla con los tres, la fila en `[0, 1]` y el trigger
+  // rechazando el cierre); quitar una foto y enseguida otra podía dejar en la
+  // fila una foto ya borrada del bucket; y el comentario guardado al salir del
+  // campo podía pisar el texto completo con uno a medio escribir, a veces con
+  // la tarea ya cerrada. Ahora cada columna de cada tarea se escribe de a una
+  // vez, en el orden en que se pidió.
+  const colas = useRef<Record<string, Promise<unknown>>>({})
+  /** Cuántos se pidieron y el último valor pedido, mientras no falle: lo que la fila va a tener. */
+  const pedidos = useRef<Record<string, { n: number; valor: unknown }>>({})
+  const claveCola = (tareaId: string, columna: ColumnaEnOrden) => `${tareaId}:${columna}`
+
+  /** `ultimo`: si al responder seguía siendo el último valor pedido para esa columna. */
+  function escribirEnOrden(tareaId: string, columna: ColumnaEnOrden, valor: unknown) {
+    const clave = claveCola(tareaId, columna)
+    const n = (pedidos.current[clave]?.n ?? 0) + 1
+    pedidos.current[clave] = { n, valor }
+    const escrito = (colas.current[clave] ?? Promise.resolve())
+      .then(() => updateCondominioRow('tareas_bloque', tareaId, { [columna]: valor }))
+    // Un guardado que revienta no corta la cola: el siguiente sale igual.
+    colas.current[clave] = escrito.catch(() => {})
+    return escrito.then(({ error }) => {
+      const ultimo = pedidos.current[clave].n === n
+      // Si falló el último, ya no se sabe qué tiene la fila: que no se dé por escrito.
+      if (error && ultimo) pedidos.current[clave] = { n, valor: undefined }
+      return { error, ultimo }
+    })
+  }
+
+  /** Lo último que se pidió escribir en esa columna, salvo que haya fallado; `undefined` si nada. */
+  const valorPedido = (tareaId: string, columna: ColumnaEnOrden) => pedidos.current[claveCola(tareaId, columna)]?.valor
+
+  /**
+   * Deja en la fila lo que la pantalla muestra de una columna, antes del cierre:
+   * el valor local si lo hay (detrás de los guardados en camino, aunque sea
+   * igual al de la fila, que puede estar a punto de cambiar) y, si no, espera
+   * a que esos guardados terminen.
+   */
+  async function asentar(tareaId: string, columna: ColumnaEnOrden, enPantalla: unknown) {
+    if (enPantalla !== undefined) return (await escribirEnOrden(tareaId, columna, enPantalla)).error
+    await colas.current[claveCola(tareaId, columna)]
+    return null
+  }
+
   /** Marcar un paso se guarda al instante: es progreso, no un borrador. */
   async function togglePaso(t: TareaBloque, i: number) {
     const hechos = new Set(pasosDe(t))
     if (hechos.has(i)) hechos.delete(i); else hechos.add(i)
     const nuevos = [...hechos].sort((a, b) => a - b)
     setPasosLocales(m => ({ ...m, [t.id]: nuevos }))
-    const { error } = await updateCondominioRow('tareas_bloque', t.id, { checklist_completado: nuevos })
+    const { error, ultimo } = await escribirEnOrden(t.id, 'checklist_completado', nuevos)
+    // Si ya se pidió otra lista, ésa sale detrás y la reemplaza entera: lo que
+    // pase con ésta no decide nada, y recargar ahora sólo traería un intermedio.
+    if (!ultimo) return
     if (error) {
       setPasosLocales(m => sin(m, t.id))
       notify({ variant: 'error', title: 'Error', text: error.message })
-      return
+    }
+    // También tras el error: los guardados anteriores no recargaron, y la fila
+    // puede tener más de lo que muestra `tareas`.
+    onRefresh()
+  }
+
+  /** Igual que los pasos: la lista entera, en orden, y sólo cuenta la última. */
+  async function guardarFotos(t: TareaBloque, urls: string[]) {
+    setFotosLocales(m => ({ ...m, [t.id]: urls }))
+    const { error, ultimo } = await escribirEnOrden(t.id, 'foto_urls', urls)
+    if (!ultimo) return
+    if (error) {
+      setFotosLocales(m => sin(m, t.id))
+      notify({ variant: 'error', title: 'Error', text: error.message })
     }
     onRefresh()
   }
 
-  async function guardarFotos(t: TareaBloque, urls: string[]) {
-    setFotosLocales(m => ({ ...m, [t.id]: urls }))
-    const { error } = await updateCondominioRow('tareas_bloque', t.id, { foto_urls: urls })
-    if (error) {
-      setFotosLocales(m => sin(m, t.id))
-      notify({ variant: 'error', title: 'Error', text: error.message })
-      return
-    }
+  /**
+   * Al salir del campo, y sólo si el texto cambió respecto de lo último pedido
+   * (o de la fila): entrar y salir sin escribir mandaba un `''` que, si llegaba
+   * último, hacía rechazar el cierre por falta de comentario.
+   */
+  async function guardarComentario(t: TareaBloque) {
+    const texto = comentarios[t.id]
+    if (texto === undefined) return
+    const vigente = valorPedido(t.id, 'evidencia_texto') ?? t.evidencia_texto ?? ''
+    if (texto === vigente) return
+    const { error, ultimo } = await escribirEnOrden(t.id, 'evidencia_texto', texto)
+    if (!ultimo) return
+    // El texto queda en pantalla aunque falle: es lo que escribió quien ejecuta,
+    // y «Listo» lo vuelve a mandar. Antes el error se tragaba sin aviso.
+    if (error) notify({ variant: 'error', title: 'No se guardó el comentario', text: error.message })
     onRefresh()
   }
 
@@ -493,6 +603,11 @@ export function TareasPersonalTab({
       // sigue pendiente y el stock no cambió.
       const t = tareas.find(x => x.id === tareaId)
       if (t) {
+        // Antes que la evidencia: con la foto en camino, «falta foto» sería mentira.
+        if (subiendoFoto(t.id)) {
+          notify({ variant: 'warning', title: 'Subiendo foto', text: 'Esperá a que termine de subir la foto: después se puede cerrar.' })
+          return false
+        }
         // Cortesía de UI: el rechazo con contexto ANTES del viaje a la base.
         // El control real es el trigger, dentro de la transacción del RPC.
         const chequeo = evidenciaSuficiente(t, {
@@ -507,13 +622,16 @@ export function TareasPersonalTab({
           notify({ variant: 'warning', title: 'Falta evidencia', text: chequeo.motivo })
           return false
         }
-        // Un comentario escrito y todavía sin guardar (el blur y el clic llegan
-        // juntos) se guarda ANTES del cierre: el trigger lee la fila, no la pantalla.
-        const escrito = comentarios[t.id]
-        if (escrito !== undefined && escrito !== (t.evidencia_texto ?? '')) {
-          const { error } = await updateCondominioRow('tareas_bloque', t.id, { evidencia_texto: escrito })
-          if (error) { notify({ variant: 'error', title: 'Error', text: error.message }); return false }
-        }
+        // Pasos, fotos y comentario: lo que se ve se escribe ANTES del cierre,
+        // detrás de los guardados que sigan en camino, porque el trigger lee la
+        // fila y no la pantalla. Son columnas distintas, así que van a la par.
+        const errores = await Promise.all([
+          asentar(t.id, 'checklist_completado', pasosLocales[t.id]),
+          asentar(t.id, 'foto_urls', fotosLocales[t.id]),
+          asentar(t.id, 'evidencia_texto', comentarios[t.id]),
+        ])
+        const error = errores.find(e => e)
+        if (error) { notify({ variant: 'error', title: 'Error', text: error.message }); return false }
       }
       const { data, error } = await cerrarTareaYConsumir(
         tareaId,
@@ -715,6 +833,7 @@ export function TareasPersonalTab({
             <MultiImageUploader
               values={fotosDe(t)}
               onChange={urls => { void guardarFotos(t, urls) }}
+              onSubiendo={marcarSubida(t.id)}
               folder="tareas"
               label="Evidencia"
               maxFiles={6}
@@ -730,7 +849,7 @@ export function TareasPersonalTab({
             </label>
             <textarea id={`com-${t.id}`} rows={2} value={comentarioDe(t)}
               onChange={e => { const v = e.target.value; setComentarios(c => ({ ...c, [t.id]: v })) }}
-              onBlur={() => void updateCondominioRow('tareas_bloque', t.id, { evidencia_texto: comentarioDe(t) }).then(onRefresh)}
+              onBlur={() => void guardarComentario(t)}
               style={{ width: '100%', boxSizing: 'border-box', padding: '8px', border: '1.5px solid var(--at-line)', borderRadius: '8px', fontSize: '13px', background: 'var(--at-surface)' }} />
           </div>
         )}
@@ -860,10 +979,11 @@ export function TareasPersonalTab({
           {bloquesVisibles.map(fila => {
             const bloque = estadoBloqueLocal[fila.id] ? { ...fila, estado: estadoBloqueLocal[fila.id] } : fila
             const tc = TURNO_CONFIG[bloque.turno]
-            const ec = ESTADO_BLOQUE[bloque.estado]
             const ts = tareasDeBloque(bloque.id)
-            const completadas = ts.filter(t => t.estado === 'completada' || t.estado === 'con_observacion').length
-            const progreso = ts.length > 0 ? Math.round((completadas / ts.length) * 100) : 0
+            // Cerrado con obligatorias sin hacer se lee «Incompleto», no «Completado» (la base sólo guarda completado).
+            const ec = ESTADO_BLOQUE[estadoVisibleDelTurno(bloque.estado, ts)]
+            // Misma cuenta que el cierre: la opcional sin hacer no está en el total.
+            const { puntaje: progreso, hechas: completadas, cuentan } = puntajeCierre(ts)
             const isOpen = bloqueAbierto === bloque.id
             const empleado = personal.find(p => p.id === bloque.personal_id)
             const nombreEmpleado = empleado?.nombre ?? bloque.personal_nombre ?? 'Empleado'
@@ -910,7 +1030,7 @@ export function TareasPersonalTab({
                         </button>
                       )}
                       {bloque.estado === 'en_curso' && (
-                        <button onClick={() => cerrarBloque(bloque.id, 'completado')} style={{ padding: '6px 12px', background: 'var(--at-success-tint)', color: 'var(--at-success)', border: '1px solid var(--at-success-border)', borderRadius: '7px', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>
+                        <button onClick={() => void pedirCierre(bloque.id)} style={{ padding: '6px 12px', background: 'var(--at-success-tint)', color: 'var(--at-success)', border: '1px solid var(--at-success-border)', borderRadius: '7px', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>
                           ✓ Cerrar turno
                         </button>
                       )}
@@ -948,13 +1068,14 @@ export function TareasPersonalTab({
                           paradaEmpezada={clave => empezadas.includes(clave)}
                           puedeEjecutar={canEdit}
                           guardando={guardandoTarea}
+                          subiendoFoto={subiendoFoto}
                           aviso={aviso}
                           onIr={id => irA(bloque.id, id)}
                           onEmpezarParada={clave => setParadasEmpezadas(m => ({ ...m, [bloque.id]: [...(m[bloque.id] ?? []), clave] }))}
                           onListo={t => void resolverYSeguir(bloque.id, t, 'completada')}
                           onObservacion={t => void resolverYSeguir(bloque.id, t, 'con_observacion')}
                           onOmitir={t => void omitirYSeguir(bloque.id, t)}
-                          onCerrarTurno={() => void cerrarBloque(bloque.id, 'completado')}
+                          onCerrarTurno={() => void pedirCierre(bloque.id)}
                           onVerLista={() => setVistaLista(v => ({ ...v, [bloque.id]: true }))}
                           panel={t => (tienePanel(t)
                             ? panelEjecucion(t, () => void resolverYSeguir(bloque.id, t, 'completada', motivoDe(t.id).trim()))
@@ -1000,6 +1121,7 @@ export function TareasPersonalTab({
                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
                                   {areaNombre && <span style={{ fontSize: '11.5px', color: 'var(--at-ink-3)' }}>{areaIcono} {areaNombre}</span>}
                                   {t.duracion_estimada_min != null && <span style={{ fontSize: '11.5px', color: 'var(--at-ink-3)' }}>⏱ {t.duracion_estimada_min} min</span>}
+                                  {tareaOpcional(t) && <span title={AYUDA_OPCIONAL} style={chipOpcional}>Opcional</span>}
                                   {t.requiere_foto && <span style={{ fontSize: '11.5px', color: 'var(--at-accent-hover)' }}>📷 Requiere foto</span>}
                                   {t.requiere_comentario && <span style={{ fontSize: '11.5px', color: 'var(--at-accent-hover)' }}>💬 Requiere comentario</span>}
                                   {t.requiere_checklist && (t.checklist?.length ?? 0) > 0 && (
@@ -1120,7 +1242,7 @@ export function TareasPersonalTab({
                           {bloque.puntaje_completitud >= 80 ? '🏆 Excelente desempeño' : bloque.puntaje_completitud >= 50 ? '⚠️ Desempeño aceptable' : '❌ Turno incompleto'}
                         </div>
                         <div style={{ fontSize: '13px', color: 'var(--at-ink-2)', marginTop: '4px' }}>
-                          Completitud: {bloque.puntaje_completitud}% · {completadas}/{ts.length} tareas
+                          Completitud: {bloque.puntaje_completitud}% · {completadas}/{cuentan} tareas
                           {bloque.cerrado_en && ` · Cerrado a las ${new Date(bloque.cerrado_en).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}`}
                         </div>
                       </div>

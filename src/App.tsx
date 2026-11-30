@@ -44,6 +44,9 @@ import { AuthSplash, DualServicePortal, PresenceBar } from './components/app/she
 import { APP_ROUTES, renderAppRoute, type AppRoutesCtx } from './components/app/routes'
 import { MfaGate } from './components/auth/MfaGate'
 import { necesitaAsistentePrimerProyecto } from './domain/empresa/usuarios'
+import { localStorageRutaEnCurso, leerRutaEnCurso, iniciarRutaEnCurso } from './lib/rutaEnCurso'
+import { esRutaDePendientes } from './lib/lecturasOmitidasReglas'
+import { portalDelCliente } from './lib/portalServicios'
 
 // F3.13: ComponentShowcase dev route (/dev/components). `lazy()` va a nivel de
 // módulo, no dentro del render: llamarlo en cada render crea un TIPO de componente
@@ -126,7 +129,7 @@ export default function App() {
  */
 function AppShell() {
   const { currentUser, loading, isPasswordRecovery, needsOnboarding, pendingOAuthUser, completeOnboarding, oauthError, login, loginWithGoogle, loginWithApple, logout, updateProfile, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge } = useAuth()
-  const { canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete } = usePermissions(currentUser)
+  const { canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete, canCorregirLecturas } = usePermissions(currentUser)
 
   // agua:A1 — navegación basada en URL (react-router-dom v6). El sidebar/topbar
   // siguen hablando AppSection; aquí derivamos sección desde location y
@@ -244,10 +247,35 @@ function AppShell() {
     }
   }, [])
 
+  // La ruta en ejecución se anota en el dispositivo (lib/rutaEnCurso): si la
+  // app se recarga a media ruta, se retoma donde iba en vez de volver a la
+  // parada 1. La posición la mantiene LecturasSection; aquí sólo se recuerda
+  // CUÁL ruta y de quién.
+  const rutaEnCursoStore = useMemo(() => localStorageRutaEnCurso(), [])
+  const userIdRuta = currentUser?.user_id
   const onEjecutarRuta = useCallback((ruta: Ruta) => {
+    // La ruta «de pendientes» no está en la base: se guarda su copia para
+    // poder retomarla tras una recarga.
+    if (userIdRuta) {
+      iniciarRutaEnCurso(rutaEnCursoStore, ruta.id, userIdRuta, Date.now(), esRutaDePendientes(ruta) ? ruta : undefined)
+    }
     setRutaActivaParaLecturas(ruta)
     navigate(sectionToPath('lecturas'))
-  }, [navigate])
+  }, [navigate, rutaEnCursoStore, userIdRuta])
+
+  // Tras una recarga: si este usuario dejó una ruta a medias, se reactiva en
+  // cuanto las rutas cargan. Detenerla o completarla la borra del dispositivo,
+  // así que no reaparece.
+  useEffect(() => {
+    if (!userIdRuta || rutaActivaParaLecturas) return
+    const enCurso = leerRutaEnCurso(rutaEnCursoStore, Date.now())
+    if (!enCurso || enCurso.userId !== userIdRuta) return
+    const ruta = agua.rutas.find((r: Ruta) => r.id === enCurso.rutaId) ?? enCurso.ruta
+    if (!ruta) return
+    const esRecurrente = !!ruta.frecuencia && ruta.frecuencia !== 'unica'
+    if (ruta.completada && !esRecurrente) return
+    setRutaActivaParaLecturas(ruta)
+  }, [userIdRuta, rutaActivaParaLecturas, agua.rutas, rutaEnCursoStore])
 
   const clearRutaActiva = useCallback(() => setRutaActivaParaLecturas(null), [])
 
@@ -413,16 +441,18 @@ function AppShell() {
 
   // Cliente users get their own portal — no admin data needed
   if (currentUser.role === 'cliente') {
-    const tieneCondominios = !!currentUser.servicio_condominios
-    const tieneAgua = currentUser.servicio_agua !== false
-    if (tieneCondominios && tieneAgua) {
+    // Módulos del residente: los que su empresa contrata Y el proyecto de su
+    // unidad tiene encendidos (ver lib/portalServicios). Un servicio apagado no
+    // aparece en el selector Condominios / Agua.
+    const portal = portalDelCliente(currentUser)
+    if (portal === 'dual') {
       return (
         <Suspense fallback={<AuthSplash />}>
           <DualServicePortal currentUser={currentUser} onLogout={handleLogout} />
         </Suspense>
       )
     }
-    if (tieneCondominios) {
+    if (portal === 'condominios') {
       return (
         <Suspense fallback={<AuthSplash />}>
           <CondominiosClientPortal currentUser={currentUser} onLogout={handleLogout} />
@@ -475,7 +505,7 @@ function AppShell() {
   // Contexto que consumen los renders del registro declarativo de rutas (P1 #4).
   const routesCtx: AppRoutesCtx = {
     currentUser,
-    canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete,
+    canViewModule, canCreate, canEdit, canChangeStatus, canApprove, canDelete, canCorregirLecturas,
     agua,
     aguaModulo,
     proyectosCondominios,

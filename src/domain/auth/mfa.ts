@@ -62,3 +62,23 @@ export function classifyMfaVerifyError(message: string | null | undefined): stri
   }
   return message ? `Error: ${message}` : 'No fue posible verificar el código.'
 }
+
+/**
+ * ¿El token se obtuvo con contraseña? Lo dice el claim `amr` del access token
+ * (los métodos con que se autenticó la sesión). NO sirve `app_metadata.provider`:
+ * es el proveedor con que se CREÓ la cuenta, y una cuenta creada con correo que
+ * luego vinculó Google sigue diciendo 'email' aunque haya entrado con Google.
+ * `false` si el token no se puede leer.
+ */
+export function tokenEsDeContrasena(accessToken: string | null | undefined): boolean {
+  try {
+    const cuerpo = (accessToken ?? '').split('.')[1]
+    if (!cuerpo) return false
+    const base64 = cuerpo.replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { amr?: unknown }
+    if (!Array.isArray(claims.amr)) return false
+    return claims.amr.some((m) => (typeof m === 'string' ? m : (m as { method?: unknown } | null)?.method) === 'password')
+  } catch {
+    return false
+  }
+}

@@ -1,7 +1,7 @@
 // Login con email/contraseña y segundo factor TOTP (P1 #5, extraído de
 // useAuth sin cambios de comportamiento): rate-limit, clasificación de
 // errores, step-up MFA y construcción de la sesión.
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import type { UserSession } from '../../types'
 import { supabase } from '../../lib/supabase'
@@ -198,6 +198,7 @@ export function useCredentialsLogin(setCurrentUser: (s: UserSession) => void) {
       storeSession(sessionData)
       setCurrentUser(sessionData)
       setMfaChallenge(null)
+      desafioRef.current = 'no'
       clearLoginFailures()
       logSecurityEvent('mfa_verify_success', { email }, userId).catch(console.error)
       return null
@@ -209,11 +210,43 @@ export function useCredentialsLogin(setCurrentUser: (s: UserSession) => void) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mfaChallenge])
 
+  // Pide el segundo factor a quien entró SIN contraseña (Google / Apple) y tiene
+  // un TOTP verificado: lo llama useOAuthSession al volver del proveedor o al
+  // restaurar un token guardado. Deja el mismo `mfaChallenge` que el login con
+  // contraseña, así que la pantalla del código y verifyMfaChallenge son los
+  // mismos. Devuelve false si no se pudo plantear el desafío.
+  const desafioRef = useRef<'no' | 'pidiendo' | 'activo'>('no')
+  const startMfaChallenge = useCallback(async (user: { id: string; email?: string | null }): Promise<boolean> => {
+    // El evento SIGNED_IN se repite (redirect + montaje, volver a la pestaña):
+    // con un desafío ya planteado no se crea otro.
+    if (desafioRef.current !== 'no') return true
+    desafioRef.current = 'pidiendo'
+    try {
+      const factorsResult = await supabase.auth.mfa.listFactors()
+      const totpFactor = findVerifiedTotpFactor(factorsResult.data)
+      const challengeResult = totpFactor ? await supabase.auth.mfa.challenge({ factorId: totpFactor.id }) : null
+      if (!totpFactor || !challengeResult || challengeResult.error || !challengeResult.data) {
+        desafioRef.current = 'no'
+        return false
+      }
+      desafioRef.current = 'activo'
+      setMfaChallenge({ factorId: totpFactor.id, challengeId: challengeResult.data.id, email: user.email ?? '' })
+      logSecurityEvent('mfa_challenge_started', { email: user.email, via: 'oauth' }, user.id).catch(console.error)
+      return true
+    } catch {
+      desafioRef.current = 'no'
+      return false
+    }
+  }, [])
+
   // Aborta un challenge MFA en curso: cierra la sesión Supabase a medias y
   // limpia el estado para que el usuario regrese a la pantalla de email/pass.
   const cancelMfaChallenge = useCallback(async (): Promise<void> => {
     setMfaChallenge(null)
     try { await supabase.auth.signOut() } catch { /* ignore */ }
+    // Después del signOut: mientras tanto, un SIGNED_IN repetido no debe
+    // plantear otro desafío sobre la sesión que se está cerrando.
+    desafioRef.current = 'no'
   }, [])
 
   // Login social (Google / Apple). En la app nativa el redirect web no sirve: el
@@ -238,5 +271,5 @@ export function useCredentialsLogin(setCurrentUser: (s: UserSession) => void) {
   const loginWithGoogle = useCallback(() => loginWithProvider('google'), [loginWithProvider])
   const loginWithApple = useCallback(() => loginWithProvider('apple'), [loginWithProvider])
 
-  return { login, loginWithGoogle, loginWithApple, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge }
+  return { login, loginWithGoogle, loginWithApple, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge, startMfaChallenge }
 }

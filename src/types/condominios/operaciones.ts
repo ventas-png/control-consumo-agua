@@ -93,6 +93,26 @@ export interface PlantillaTareaHerramienta {
   equipo_estado?: string
 }
 
+/**
+ * Herramienta de una actividad del turno, como la devuelve la RPC
+ * `herramientas_del_turno` (20261230000500) para «Antes de iniciar el turno».
+ * El nombre y el estado vienen del equipo o, en las filas legadas, del artículo
+ * de Inventario, sin que quien ejecuta necesite el tab de Equipos ni el de
+ * Inventario (la RLS de esos catálogos dejaba el embed en NULL).
+ */
+export interface HerramientaDelTurno {
+  plantilla_tarea_id: string
+  /** Equipo del catálogo operativo (equipos_comunes). */
+  equipo_id: string | null
+  /** LEGADO: artículo de inventario_condominio. */
+  inventario_id: string | null
+  cantidad: number
+  obligatoria: boolean
+  /** null sólo si el recurso ya no existe (sus FK son RESTRICT: no debería pasar). */
+  nombre: string | null
+  estado: string | null
+}
+
 // ── Carga masiva de actividades y recursos en bloque (20261031000200) ────────
 
 /** Fila evaluada por el servidor (`plantillas_import_evaluar`). */
@@ -233,9 +253,15 @@ export interface ResultadoGuardarRecorrido {
 export interface RutinaEnTurno {
   rutina_id: string
   tareas: number
+  /** Obligatorias sin hacer (pendientes y no anuladas). El opcional no «falta». */
   pendientes: number
   hechas: number
   trabajadas: number
+  /**
+   * Opcionales que no se hicieron (pendientes, omitidas o anuladas), 20261226000100.
+   * Los indicadores las sacan del total. Ausente = 0 (respuesta anterior a la migración).
+   */
+  opcionales_sin_hacer?: number
 }
 
 /**
@@ -349,6 +375,13 @@ export interface TareaBloque {
   requiere_checklist?: boolean
   /** Rutina que generó la tarea. null = alta manual o carga suelta. */
   rutina_id?: string | null
+  /**
+   * false = tarea opcional (20261226000100): se copia del paso de la rutina al
+   * asignarla. Sin hacer no cuenta como pendiente ni en el puntaje de cierre;
+   * hecha suma como cualquier otra. Ausente = obligatoria (así nace toda tarea
+   * fuera de una rutina, y así se contaba todo antes de la columna).
+   */
+  obligatoria?: boolean
   // ── Evidencia al cerrar (20260907000400) ─────────────────────────────────
   /** Posiciones (0-based) de `checklist` ya cumplidas. */
   checklist_completado?: number[]
@@ -1047,8 +1080,13 @@ export interface SuministroCondominio {
   rendimiento?: number | null
   /** En qué se mide el rendimiento: aplicaciones, limpiezas, m², días… */
   rendimiento_unidad?: string | null
-  /** Ruta de la foto del insumo en `condominios-media`; SecureImage la firma al mostrarla. */
+  /**
+   * LEGADO (20261119000000): la única foto de antes. Al guardar se pasa a
+   * `fotos` y queda en null; para mostrar, usar `fotosDeSuministro`.
+   */
   foto_url?: string | null
+  /** Rutas de las fotos en `condominios-media`, hasta 6 (20261216000300). Opcional: antes de la migración no viene. */
+  fotos?: string[] | null
   notas?: string | null
   activo: boolean
   created_at: string

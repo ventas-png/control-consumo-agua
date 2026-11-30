@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { DataTable, type DataTableColumn } from '../shared'
 import { FilterChips } from '../shared/FilterChips'
 import { StatusBadge } from '../shared/StatusBadge'
-import { useAsientosQuery } from '../../domain/contabilidad/queries'
+import { useAsientosQuery, useHayAperturaQuery } from '../../domain/contabilidad/queries'
 import { formatCurrency, formatDateShort, mesLocalISO } from '../../lib/format'
-import { TIPO_ASIENTO_LABELS, type AsientoContable } from '../../types/contabilidad'
+import { TIPO_ASIENTO_LABELS, type AsientoConLineas, type AsientoContable } from '../../types/contabilidad'
 import { AsientoFormModal } from './AsientoFormModal'
 import { AsientoDetalleModal } from './AsientoDetalleModal'
 import { AperturaSaldosModal } from './AperturaSaldosModal'
+import { SaldosInicialesResidenteModal } from './SaldosInicialesResidenteModal'
 import { btnPrimario, btnSecundario, input, usePermisosContabilidad } from './ui'
 
 interface Props {
@@ -26,12 +27,14 @@ function periodoActual(): string {
 const TONO_ESTADO = { borrador: 'warning', publicado: 'success', anulado: 'neutral' } as const
 
 export function AsientosTab({ companyId, projectId, monedaBase }: Props) {
-  const { puedeCrear } = usePermisosContabilidad()
+  const { puedeCrear, puedeCambiarEstado } = usePermisosContabilidad()
   const [periodo, setPeriodo] = useState(periodoActual())
   const [estado, setEstado] = useState<FiltroEstado>('todos')
   const [nuevo, setNuevo] = useState(false)
   const [apertura, setApertura] = useState(false)
+  const [saldosResidente, setSaldosResidente] = useState(false)
   const [detalleId, setDetalleId] = useState<string | null>(null)
+  const [editando, setEditando] = useState<AsientoConLineas | null>(null)
 
   const { data: asientos = [], isLoading } = useAsientosQuery(companyId, {
     periodo: periodo || undefined,
@@ -39,10 +42,8 @@ export function AsientosTab({ companyId, projectId, monedaBase }: Props) {
     projectId,
   })
 
-  const hayApertura = useMemo(
-    () => asientos.some((a) => a.tipo === 'apertura' && a.estado === 'publicado'),
-    [asientos],
-  )
+  // Mientras no se sabe, no se ofrece: `undefined` cuenta como «ya hay».
+  const { data: hayApertura = true } = useHayAperturaQuery(companyId, projectId)
 
   const columns: DataTableColumn<AsientoContable>[] = [
     {
@@ -132,6 +133,11 @@ export function AsientosTab({ companyId, projectId, monedaBase }: Props) {
                 Saldos iniciales
               </button>
             )}
+            {projectId && puedeCrear && (
+              <button onClick={() => setSaldosResidente(true)} style={btnSecundario}>
+                Saldos por residente
+              </button>
+            )}
             {puedeCrear && (
               <button onClick={() => setNuevo(true)} style={btnPrimario}>+ Nueva póliza</button>
             )}
@@ -159,11 +165,31 @@ export function AsientosTab({ companyId, projectId, monedaBase }: Props) {
           onClose={() => setApertura(false)}
         />
       )}
+      {saldosResidente && projectId && (
+        <SaldosInicialesResidenteModal
+          companyId={companyId}
+          projectId={projectId}
+          monedaBase={monedaBase}
+          puedeAplicar={puedeCrear && puedeCambiarEstado}
+          onClose={() => setSaldosResidente(false)}
+        />
+      )}
       {detalleId && (
         <AsientoDetalleModal
           asientoId={detalleId}
           monedaBase={monedaBase}
           onClose={() => setDetalleId(null)}
+          onEditar={(a) => { setDetalleId(null); setEditando(a) }}
+        />
+      )}
+      {editando && (
+        <AsientoFormModal
+          key={editando.id}
+          companyId={companyId}
+          projectId={projectId}
+          monedaBase={monedaBase}
+          borrador={editando}
+          onClose={() => setEditando(null)}
         />
       )}
     </div>

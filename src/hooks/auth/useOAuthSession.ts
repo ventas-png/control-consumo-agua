@@ -9,6 +9,7 @@ import { logSecurityEvent } from '../../lib/security'
 import { getStoredSession, storeSession } from '../../lib/authSession'
 import { buildSessionFromSupabase, refreshSessionFromSupabase, appUserProfileExists } from '../../domain/auth/session'
 import { describeOAuthCallbackError } from '../../domain/auth/oauthCallbackError'
+import { needsTotpStepUp, tokenEsDeContrasena } from '../../domain/auth/mfa'
 
 export type OAuthProvider = 'google' | 'apple' | 'oauth'
 
@@ -40,18 +41,44 @@ export function oauthFullNameOf(user: Pick<OAuthUser, 'user_metadata'>): string 
   return typeof name === 'string' ? name.trim() : ''
 }
 
+/** Plantea el desafío TOTP a quien entró sin contraseña; false si no se pudo. */
+export type PedirSegundoFactor = (user: { id: string; email?: string | null }) => Promise<boolean>
+
 async function applyOAuthSession(
-  user: OAuthUser,
-  expiresAt: number | undefined,
+  { user, expires_at: expiresAt, access_token: accessToken }: { user: OAuthUser; expires_at?: number; access_token?: string },
   setCurrentUser: (s: UserSession) => void,
   setNeedsOnboarding: (v: boolean) => void,
   setPendingOAuthUser: (v: PendingOAuthUser | null) => void,
   setLoadingDone: () => void,
   setOauthError: (msg: string) => void,
-): Promise<void> {
-  if (getStoredSession()) return
+  pedirSegundoFactor: PedirSegundoFactor | undefined,
+): Promise<boolean> {
+  if (getStoredSession()) return true
   const provider = oauthProviderOf(user)
   try {
+    // Segundo factor pendiente: token aal1 de un usuario con un TOTP verificado.
+    // Aquí no se arma la sesión de la app hasta que se verifique el código.
+    const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (needsTotpStepUp(aal)) {
+      // Entró con contraseña: lo resuelve useCredentialsLogin, que pide el
+      // código mientras se inicia sesión. Y un token así que quedó guardado —se
+      // cerró la app en la pantalla del código— no abre la app al volver: el
+      // usuario entra de nuevo con contraseña y código. Se mira el token (claim
+      // `amr`), no el proveedor de la cuenta: una creada con correo que entra
+      // con Google va por el otro camino.
+      if (tokenEsDeContrasena(accessToken)) return true
+      // Entró con Google / Apple: se le pide el código en la misma pantalla. Si
+      // no se puede plantear el desafío no se le deja pasar sin él: se cierra
+      // la sesión a medias y se le avisa.
+      const planteado = pedirSegundoFactor ? await pedirSegundoFactor(user) : false
+      if (!planteado) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+        setOauthError('No fue posible iniciar el segundo factor. Intente de nuevo.')
+      }
+      setLoadingDone()
+      return true
+    }
+
     // Check if an app_users profile already exists for this auth user
     const profileExists = await appUserProfileExists(user.id)
 
@@ -61,13 +88,17 @@ async function applyOAuthSession(
       setPendingOAuthUser({ id: user.id, email: user.email ?? '', full_name: oauthFullNameOf(user), provider })
       setNeedsOnboarding(true)
       setLoadingDone()
-      return
+      return true
     }
 
     const sessionData = await buildSessionFromSupabase(user.id, user.email ?? '', expiresAt)
+    // Mientras se armaba la sesión pudo terminar otro camino (el login del
+    // formulario, otra restauración): el primero que llega se queda.
+    if (getStoredSession()) return true
     storeSession(sessionData)
     setCurrentUser(sessionData)
     await logSecurityEvent('login_success', { email: user.email, provider }, user.id)
+    return true
   } catch (e) {
     // El proveedor ya autenticó al usuario: si aquí no se pudo armar la sesión
     // de la app, dejarlo mudo lo devuelve a la landing sin pista alguna. Se muestra
@@ -83,10 +114,11 @@ async function applyOAuthSession(
     } else {
       setOauthError('No se pudo completar el inicio de sesión. Intente de nuevo.' + (msg ? ` Detalle: ${msg}` : ''))
     }
+    return false
   }
 }
 
-export function useOAuthSession(setCurrentUser: (s: UserSession) => void) {
+export function useOAuthSession(setCurrentUser: (s: UserSession) => void, pedirSegundoFactor?: PedirSegundoFactor) {
   const [loading, setLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
   const [needsOnboarding, setNeedsOnboarding] = useState(false)
@@ -124,26 +156,54 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void) {
     // If browser is online, clear any stale offline flag from a previous disconnection
     if (navigator.onLine) localStorage.removeItem('offline_mode')
     const offline = !navigator.onLine || localStorage.getItem('offline_mode') === 'true'
+    // Check for active Supabase session (e.g. after a Google/Apple OAuth redirect)
+    const restaurar = () => {
+      // Timeout prevents infinite "Cargando..." if Supabase is unreachable
+      const timeoutId = setTimeout(() => setLoading(false), 8000)
+
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        clearTimeout(timeoutId)
+        if (session?.user) {
+          await applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
+        }
+        setLoading(false)
+      }).catch(() => {
+        clearTimeout(timeoutId)
+        setLoading(false)
+      })
+    }
+
     if (offline) {
       // In offline mode, rely on sessionStorage only (no localStorage session)
       setLoading(false)
-      return
+      // App nativa o web instalada abierta sin señal: el token sigue guardado,
+      // pero la sesión de la app (sessionStorage) no. Al volver la conexión se
+      // reconstruye, en vez de dejar al usuario en el login hasta que reabra.
+      // El evento `online` suele llegar antes de que la red sirva de verdad
+      // (portal cautivo, enlace lento): si falla se reintenta unas veces, y en
+      // silencio, porque el usuario no pidió nada y no debe ver un error de login.
+      let reintentos = 0
+      let espera: ReturnType<typeof setTimeout> | undefined
+      const reintentar = () => {
+        if (reintentos++ < 3) espera = setTimeout(alVolver, 10_000)
+      }
+      const alVolver = () => {
+        clearTimeout(espera)
+        if (getStoredSession()) return
+        supabase.auth.getSession().then(async ({ data: { session } }) => {
+          if (!session?.user) { reintentar(); return }
+          const ok = await applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => undefined, () => undefined, pedirSegundoFactor)
+          if (!ok) reintentar()
+        }).catch(reintentar)
+      }
+      window.addEventListener('online', alVolver)
+      return () => {
+        window.removeEventListener('online', alVolver)
+        clearTimeout(espera)
+      }
     }
 
-    // Check for active Supabase session (e.g. after a Google/Apple OAuth redirect)
-    // Timeout prevents infinite "Cargando..." if Supabase is unreachable
-    const timeoutId = setTimeout(() => setLoading(false), 8000)
-
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      clearTimeout(timeoutId)
-      if (session?.user) {
-        await applyOAuthSession(session.user, session.expires_at, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError)
-      }
-      setLoading(false)
-    }).catch(() => {
-      clearTimeout(timeoutId)
-      setLoading(false)
-    })
+    restaurar()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -151,7 +211,7 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void) {
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
-        await applyOAuthSession(session.user, session.expires_at, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError)
+        await applyOAuthSession(session, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError, pedirSegundoFactor)
       }
       if (event === 'PASSWORD_RECOVERY') {
         // Supabase has processed the recovery token — show the reset form

@@ -70,7 +70,9 @@ export default defineConfig({
     // generateSW (workbox) en lugar de injectManifest porque no necesitamos
     // un SW custom — solo precaching del app shell + runtime caching para
     // datos. registerType: 'autoUpdate' actualiza el SW sin pedirle al
-    // usuario (la app es interna; los cambios deben llegar rápido).
+    // usuario (la app es interna; los cambios deben llegar rápido). La
+    // recarga de página que eso dispara se aplaza si hay captura de lecturas
+    // en curso: ver PwaUpdatePrompt.
     //
     // Estrategias runtime:
     //   - Fuentes: self-hosted en /fonts (infra:I31); entran al precache vía
@@ -88,13 +90,22 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'robots.txt'],
       manifest: {
+        // `id` fija la identidad de la app instalada: sin él se deriva de
+        // start_url, y cambiar esa URL más adelante haría que el navegador la
+        // tratara como una app distinta (los usuarios tendrían que reinstalar).
+        id: '/',
         name: 'AdministraTodo',
         short_name: 'AdministraTodo',
         description: 'Software de administración de condominios y control de agua',
+        categories: ['business', 'productivity'],
         theme_color: '#1B3B36',
         background_color: '#1B3B36',
         display: 'standalone',
-        orientation: 'portrait',
+        // 'any', no 'portrait': Android aplica este campo a la app instalada, y
+        // bloquearla en vertical la dejaba girada en una tablet apoyada en
+        // horizontal (portería, escritorio). iOS lo ignora y siempre gira. La
+        // app nativa tampoco bloquea la orientación (Info.plist).
+        orientation: 'any',
         scope: '/',
         start_url: '/',
         lang: 'es',

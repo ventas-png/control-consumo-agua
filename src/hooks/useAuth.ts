@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase'
 import { logSecurityEvent } from '../lib/security'
 import { queryClient } from '../domain/queryClient'
 import { storeSession, clearSession } from '../lib/authSession'
+import { borrarSesionDeTodosLosAlmacenes } from '../lib/authStorage'
 import { updateAppUserName } from '../domain/auth/account'
 import { useOAuthSession } from './auth/useOAuthSession'
 import { useSessionMaintenance } from './auth/useSessionMaintenance'
@@ -21,11 +22,13 @@ import { isNative } from '../lib/platform'
 export function useAuth() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null)
 
-  const { loading, isPasswordRecovery, needsOnboarding, pendingOAuthUser, completeOnboarding, oauthError } =
-    useOAuthSession(setCurrentUser)
-  useSessionMaintenance(currentUser, setCurrentUser)
-  const { login, loginWithGoogle, loginWithApple, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge } =
+  const { login, loginWithGoogle, loginWithApple, mfaChallenge, verifyMfaChallenge, cancelMfaChallenge, startMfaChallenge } =
     useCredentialsLogin(setCurrentUser)
+  // startMfaChallenge: quien entra con Google/Apple y tiene TOTP también pasa por
+  // la pantalla del código (la misma del login con contraseña).
+  const { loading, isPasswordRecovery, needsOnboarding, pendingOAuthUser, completeOnboarding, oauthError } =
+    useOAuthSession(setCurrentUser, startMfaChallenge)
+  useSessionMaintenance(currentUser, setCurrentUser)
 
   // Push nativas: registrar el dispositivo cuando hay sesión activa. No-op en web
   // y mientras el build no lleve VITE_PUSH_ENABLED=true (ver src/lib/push.ts:
@@ -61,6 +64,7 @@ export function useAuth() {
       } catch {
         // ignore sign out errors
       }
+      borrarSesionDeTodosLosAlmacenes()
       clearSession()
       // Equipos compartidos: al salir hay que borrar TODO rastro del tenant.
       // signOut() + clearSession() limpian la sesión, pero los datos ya

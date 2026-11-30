@@ -7,12 +7,63 @@
 // una tarjeta por vez: lo que se arma antes (herramientas, insumos,
 // indicaciones, cámara), el agrupamiento por parada y a dónde se avanza.
 import type {
-  AreaCondominio, EstadoTareaBloque, PlantillaTareaHerramienta, TareaBloque, TareaBloqueSuministro,
+  AreaCondominio, EstadoTareaBloque, HerramientaDelTurno, TareaBloque, TareaBloqueSuministro,
 } from '../../types'
-import { herramientaId, herramientaNombre } from './herramientasPlantilla'
+import { herramientaId } from './herramientasPlantilla'
 
 /** Una tarea ya no se ejecuta: se cerró (bien o con observación) o se omitió. */
 export const tareaResuelta = (estado: EstadoTareaBloque) => estado !== 'pendiente'
+
+/** Una tarea está HECHA: completa o con observación. Omitida no es hecha. */
+export const tareaHecha = (estado: EstadoTareaBloque) => estado === 'completada' || estado === 'con_observacion'
+
+/**
+ * La tarea es opcional (20261226000100): su paso de la rutina lo era. Sin el
+ * dato es obligatoria, que es como nace toda tarea fuera de una rutina.
+ */
+export const tareaOpcional = (t: Pick<TareaBloque, 'obligatoria'>) => t.obligatoria === false
+
+export interface PuntajeCierre {
+  /** 0–100, lo que se guarda en `bloques_turno.puntaje_completitud`. */
+  puntaje: number
+  hechas: number
+  /** Las que cuentan: las obligatorias y las opcionales hechas. */
+  cuentan: number
+}
+
+/**
+ * El puntaje de cierre de un turno: hechas sobre las que cuentan.
+ *
+ * El opcional SUMA SI SE HACE Y NO RESTA SI NO (decisión del dueño del
+ * producto): sin hacer sale del total; hecho cuenta en el total y en lo hecho.
+ * Cuatro obligatorias hechas y una opcional sin hacer son 100%.
+ *
+ * Un turno sin tareas sigue dando 0, como antes. Uno con tareas pero ninguna que
+ * cuente (sólo opcionales, ninguna hecha) da 100: no faltó nada de lo exigido.
+ */
+export function puntajeCierre(tareas: Pick<TareaBloque, 'estado' | 'obligatoria'>[]): PuntajeCierre {
+  const hechas = tareas.filter(t => tareaHecha(t.estado)).length
+  const cuentan = tareas.filter(t => !tareaOpcional(t) || tareaHecha(t.estado)).length
+  if (tareas.length === 0) return { puntaje: 0, hechas: 0, cuentan: 0 }
+  return { puntaje: cuentan > 0 ? Math.round((hechas / cuentan) * 100) : 100, hechas, cuentan }
+}
+
+/**
+ * El estado que se MUESTRA de un turno. La base sólo conoce `completado` para
+ * un turno cerrado (bloques_turno_estado_check no admite `incompleto`), así que
+ * uno cerrado con tareas obligatorias sin hacer se leía «Completado» aunque
+ * tuviera 0% —el «✓ Cerrar turno» del encabezado lo permite, con confirmación
+ * desde #1174—. Aquí se muestra «Incompleto». Lo anulado no cuenta: se declaró
+ * que no correspondía. La opcional sin hacer tampoco (no resta, ver puntajeCierre).
+ */
+export function estadoVisibleDelTurno<E extends string>(
+  estado: E,
+  tareas: Pick<TareaBloque, 'estado' | 'obligatoria' | 'anulada_en'>[],
+): E | 'incompleto' {
+  if (estado !== 'completado') return estado
+  const faltan = tareas.some(t => t.estado === 'pendiente' && !t.anulada_en && !tareaOpcional(t))
+  return faltan ? 'incompleto' : estado
+}
 
 /**
  * Una parada del recorrido: tareas CONSECUTIVAS de la misma área. Es la forma
@@ -118,7 +169,8 @@ export interface PreparacionTurno {
  * Lo que hay que tener a mano antes de iniciar, sacado de las tareas
  * PENDIENTES del turno:
  *   · herramientas y equipo: los de la plantilla de cada tarea
- *     (`plantilla_tarea_herramientas`), por la mayor cantidad pedida;
+ *     (`plantilla_tarea_herramientas`, con su nombre por la RPC
+ *     `herramientas_del_turno`), por la mayor cantidad pedida;
  *   · insumos: el plan congelado de cada tarea (`tareas_bloque_suministros`)
  *     que aún no se consumió ni se declaró no usado, sumado;
  *   · indicaciones de seguridad: las de cada tarea, sin repetir.
@@ -126,7 +178,7 @@ export interface PreparacionTurno {
 export function preparacionDelTurno(
   tareas: TareaBloque[],
   insumos: TareaBloqueSuministro[],
-  herramientas: PlantillaTareaHerramienta[],
+  herramientas: HerramientaDelTurno[],
   areas: AreaCondominio[],
 ): PreparacionTurno {
   const pendientes = [...tareas].filter(t => !tareaResuelta(t.estado)).sort((a, b) => a.orden - b.orden)
@@ -144,7 +196,7 @@ export function preparacionDelTurno(
       } else {
         porHerramienta.set(recursoId, {
           recurso_id: recursoId,
-          nombre: herramientaNombre(h) ?? 'Herramienta',
+          nombre: h.nombre ?? 'Herramienta',
           cantidad: h.cantidad,
           obligatoria: h.obligatoria,
           tareas: [t.titulo],

@@ -10,8 +10,9 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { TareaBloque } from '../../../../types'
 import {
-  duracionLegible, paradaDe, tareaResuelta, type ParadaGuiada,
+  duracionLegible, paradaDe, tareaOpcional, tareaResuelta, type ParadaGuiada,
 } from '../../../../domain/condominios/ejecucionGuiada'
+import { AYUDA_OPCIONAL, chipOpcional } from './opcional'
 
 interface Props {
   /** Las tareas del turno en orden, con el estado que ya se guardó aplicado. */
@@ -22,6 +23,8 @@ interface Props {
   paradaEmpezada: (clave: string) => boolean
   puedeEjecutar: boolean
   guardando: boolean
+  /** Hay una foto de esa tarea a medio subir: «Listo» espera a que termine. */
+  subiendoFoto?: (tareaId: string) => boolean
   /** Lo último que pasó, para lectores de pantalla y para quien no miró. */
   aviso: string
   onIr: (tareaId: string | null) => void
@@ -48,7 +51,7 @@ const boton = (fondo: string, borde: string, color: string): CSSProperties => ({
 })
 
 export function EjecucionGuiada({
-  tareas, paradas, actualId, paradaEmpezada, puedeEjecutar, guardando, aviso,
+  tareas, paradas, actualId, paradaEmpezada, puedeEjecutar, guardando, subiendoFoto = () => false, aviso,
   onIr, onEmpezarParada, onListo, onObservacion, onOmitir, onCerrarTurno, onVerLista, panel,
 }: Props) {
   const titulo = useRef<HTMLHeadingElement>(null)
@@ -158,6 +161,7 @@ export function EjecucionGuiada({
             {parada.tareas.map(t => (
               <li key={t.id} style={{ marginBottom: '4px', opacity: tareaResuelta(t.estado) ? 0.55 : 1 }}>
                 {t.titulo}
+                {tareaOpcional(t) && <span title={AYUDA_OPCIONAL} style={{ ...chipOpcional, marginLeft: '6px' }}>Opcional</span>}
                 <span style={{ fontSize: '11.5px', color: 'var(--at-ink-3)' }}>
                   {t.duracion_estimada_min != null && ` · ⏱ ${t.duracion_estimada_min} min`}
                   {t.requiere_foto && ' · 📷 foto'}
@@ -191,6 +195,7 @@ export function EjecucionGuiada({
           </h3>
           {actual.descripcion && <p style={{ margin: '0 0 6px', fontSize: '13.5px', color: 'var(--at-ink-2)' }}>{actual.descripcion}</p>}
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: 'var(--at-ink-3)', marginBottom: '10px' }}>
+            {tareaOpcional(actual) && <span title={AYUDA_OPCIONAL} style={chipOpcional}>Opcional</span>}
             {actual.duracion_estimada_min != null && <span>⏱ {actual.duracion_estimada_min} min</span>}
             {actual.requiere_foto && <span style={{ color: 'var(--at-accent-hover)' }}>📷 Requiere foto</span>}
             {actual.requiere_comentario && <span style={{ color: 'var(--at-accent-hover)' }}>💬 Requiere comentario</span>}
@@ -225,9 +230,9 @@ export function EjecucionGuiada({
                   style={boton('var(--at-accent-tint-2)', 'var(--at-accent-soft-2)', 'var(--at-accent-hover)')}>
                   ⏭ Omitir
                 </button>
-                <button onClick={() => onListo(actual)} disabled={guardando}
+                <button onClick={() => onListo(actual)} disabled={guardando || subiendoFoto(actual.id)}
                   style={{ ...boton('var(--at-success)', 'var(--at-success)', 'var(--at-on-status)'), flex: '1 1 220px', maxWidth: '320px', fontWeight: 700 }}>
-                  {guardando ? 'Guardando…' : '✓ Listo · Siguiente ›'}
+                  {guardando ? 'Guardando…' : subiendoFoto(actual.id) ? 'Subiendo foto…' : '✓ Listo · Siguiente ›'}
                 </button>
               </>
             ) : (

@@ -195,6 +195,14 @@ jobs:
           PGBIN: ${{ steps.pg.outputs.bin }}
         run: scripts/rls-evidencias-sandbox.sh
 
+      # Lecturas omitidas en ruta: sólo se escriben por RPC, cada quien ve las
+      # de sus proyectos, una lectura nueva las resuelve y las fotos de
+      # evidencia van por carpeta de proyecto.
+      - name: Lecturas omitidas — RPC, visibilidad por proyecto y evidencias
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+        run: scripts/rls-lecturas-omitidas-sandbox.sh
+
       # payment_requests guarda el camino de dinero del pago en línea. El
       # fixture monta el estado INSEGURO de producción —policy
       # `payment_requests_select TO public USING (true)` incluida—, comprueba
@@ -856,6 +864,144 @@ jobs:
           PGBIN: ${{ steps.pg.outputs.bin }}
           PGPORT_TEST: 55541
         run: supabase/tests/fail_open_sin_perfil/run.sh
+      # 20261220000000: revaluar FX y cierre anual vuelven a aceptar el permiso
+      # del rol (20260918121413 había pisado el RBAC de 20260818000000 al
+      # reescribir las dos RPC). Sobre la cadena ENTERA: control negativo (el
+      # contador con todas las claves es rechazado), cada RPC con SU clave,
+      # quien no la tiene sigue fuera, idempotencia y ACL intacta.
+      - name: Contabilidad — revaluar FX y cierre anual por permiso del rol
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55701
+        run: supabase/tests/conta_revaluar_cierre_rbac/run.sh
+      # 20261230000000: conta_poliza_manual_guardar. La póliza manual (cabecera,
+      # líneas y publicación) en UNA transacción, y el borrador editable. Sobre
+      # la cadena entera: atomicidad (seis rechazos no dejan cabecera ni línea;
+      # una edición rechazada deja el borrador intacto), no edita lo publicado,
+      # lo automático, lo ajeno ni lo de otro ledger, cada acción con SU
+      # permiso, proyecto sin alcance fuera, ACL e idempotencia.
+      - name: Contabilidad — póliza manual en una transacción y borrador editable
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55781
+        run: supabase/tests/conta_poliza_manual/run.sh
+      # 20261230000100: conta_asientos_omitidos. Todo documento vigente que el
+      # generador no pudo asentar queda registrado con su motivo y con la
+      # llamada completa, y se reprocesa. Sobre TODA la cadena, también las
+      # migraciones posteriores: si una reescribe conta_generar_asiento y pisa
+      # la envoltura, esta suite falla. Un gasto real sin cuenta: no asienta,
+      # queda en la bandeja, se corrige y asienta; anular o borrar retira la
+      # omisión; lo asentado, lo duplicado, un ledger sin catálogo y las
+      # facturas de proveedor no dejan omisión; el rastro nunca rompe la
+      # operación; permisos, aislamiento y ACL.
+      - name: Contabilidad — todo documento sin póliza queda a la vista y se reprocesa
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55782
+        run: supabase/tests/conta_asientos_omitidos/run.sh
+      # 20261231000000: conta_cxc_antiguedad. La antigüedad de saldos por cobrar
+      # sale de los libros (las líneas publicadas de la CxC) y reparte por PEPS:
+      # los abonos cubren primero los cargos más antiguos; usa el vencimiento
+      # del documento; un corte anterior ignora lo posterior; un reverso es un
+      # abono; el sobrepago queda a la vista en «sin asignar»; la suma ES el
+      # saldo de la cuenta por cobrar; permisos, alcance y ACL.
+      - name: Contabilidad — antigüedad de saldos por cobrar desde los libros
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55783
+        run: supabase/tests/conta_cxc_antiguedad/run.sh
+      # 20261231000100: conta_depreciar_activos. Depreciación mensual en línea
+      # recta desde el mes siguiente al alta: la vista previa no escribe; una
+      # póliza por activo y mes (repetir no duplica); el último mes absorbe el
+      # resto y cierra exacta en el valor residual; un mes reversado se avisa;
+      # mes futuro, ejercicio cerrado, permisos, alcance y ACL.
+      - name: Contabilidad — depreciación mensual de activos fijos
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55784
+        run: supabase/tests/conta_depreciacion_activos/run.sh
+      # 20261231000200: conta_cuotas_saldo_inicial. Saldos iniciales por
+      # residente: cada cuota pendiente histórica entra con su periodo y
+      # vencimiento y UNA póliza Dr por cobrar (auxiliar) / Cr contrapartida —
+      # el ingreso no se mueve—; el motor la reconoce como cualquier cuota
+      # (saldo por cobrar, antigüedad, reverso al eliminar); mora histórica sin
+      # recálculo automático; repetir no duplica; cada rechazo con su motivo;
+      # fecha futura, ejercicio cerrado, permisos, alcance y ACL.
+      - name: Contabilidad — saldos iniciales por residente (cuotas históricas)
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55785
+        run: supabase/tests/conta_cuotas_saldo_inicial/run.sh
+      # 20261231000300: fondo de reserva con póliza y caja chica de fondo fijo.
+      # Fondo: aportación / rendimiento / retiro dejan movimiento y UNA póliza
+      # con el sentido correcto; un retiro no supera el saldo en libros; el
+      # resumen delata lo capturado sin póliza. Caja chica: el fondo se
+      # constituye una vez; la reposición previsualiza, lleva los vales al gasto
+      # en una póliza contra el banco sin mover la cuenta de caja, no duplica y
+      # sella los vales repuestos; permisos, alcance, RLS y ACL.
+      - name: Contabilidad — fondo de reserva y caja chica en libros
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55786
+        run: supabase/tests/conta_fondo_caja/run.sh
+      # 20261231000400: conciliación bancaria en grupo, elección manual y saldo
+      # inicial. Un depósito contra varios cobros (y un retiro contra varias
+      # órdenes) sólo si la suma es su importe; un documento, una sola
+      # conciliación (ni en otro grupo ni uno-a-uno); lo conciliado deja de
+      # sugerirse; desconciliar libera el grupo; el saldo inicial del banco
+      # entra al saldo según banco sin sumar dos veces lo anterior; RLS y ACL.
+      - name: Bancos — conciliación contra varios documentos y saldo inicial
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55787
+        run: supabase/tests/banco_conciliacion_varios/run.sh
+      # 20261221000000: en `rutas`, crear/editar/eliminar exigen agua.rutas.
+      # create/edit/delete y el acceso al proyecto, y quien ejecuta la ruta
+      # (asignado o con agua.lecturas.create) sólo puede darla por completada.
+      # Sobre la cadena ENTERA, con los triggers reales de la tabla: control
+      # negativo (un visor crea, «ver» reescribe, «Eliminar» por RBAC no borra),
+      # cada clave por separado, el sello de cierre y la guarda de postcondición.
+      - name: Rutas — crear, editar y eliminar exigen su permiso
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55702
+        run: supabase/tests/rutas_escribir_por_permiso/run.sh
+      # 20261226000000: convergencia de drift. Las columnas de tareas_bloque del
+      # repositorio pasan a describir las que producción YA tiene (drift #826
+      # declarado desde 2026-09-01): foto_url, icono, created_at NOT NULL y
+      # orden sin NOT NULL. Lo que hay que probar es lo que un sandbox desde el
+      # repo no ve: que el escenario de producción dé su huella registrada, que
+      # sobre él la migración sea un no-op y que sobre el repo converja sin mover
+      # ningún otro grupo.
+      - name: Columnas de tareas_bloque — convergencia a la forma de producción
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55703
+        run: supabase/tests/tareas_bloque_columnas/run.sh
+      # 20261226000100: el paso opcional de una rutina de limpieza deja de contar
+      # como pendiente. tareas_bloque.obligatoria se copia del paso al asignar
+      # (calendario) y al materializar (por jornada); si dos pasos caen en la
+      # misma tarea, gana la exigencia en cualquier orden; el calendario cuenta
+      # como pendiente sólo lo obligatorio y separa el opcional sin hacer.
+      # Cadena completa, huella del auditor (4 grupos exactos) y nueve mutantes,
+      # que muerden también la versión viva si una migración posterior repite
+      # el texto.
+      - name: Limpieza — pasos opcionales de las rutinas
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55704
+        run: supabase/tests/limpieza_opcional/run.sh
+      # 20261230000500: herramientas_del_turno, la RPC SECURITY DEFINER con la
+      # que «Antes de iniciar el turno» lee nombre y estado de las herramientas
+      # sin que quien sólo tiene Limpieza necesite el tab de Equipos o de
+      # Inventario. Cadena completa, huella del auditor (2 grupos exactos):
+      # quién lee (cuatro tabs, empresa, condominio), sólo lo del turno y de su
+      # condominio, el vínculo legado a Inventario y anon. Trece mutantes.
+      - name: Limpieza — herramientas del turno con su nombre
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55705
+        run: supabase/tests/herramientas_turno/run.sh
       # 20261029000100 + 20261030000000: purgar_empresa, la purga atómica del
       # edge delete-company, y su política de retención. Todo o nada con fallos
       # inyectados en cada punto; cada categoría de retención detiene la purga
@@ -1004,6 +1150,49 @@ jobs:
           PGPORT_TEST: 55598
         run: supabase/tests/lecturas_rls_por_consulta/run.sh
 
+      # 20261213000000: lo mismo para `contadores` y `unidades`. Sus policies de
+      # lectura llamaban a seis funciones por fila (0,4–1,1 s por consulta en tablas
+      # de ~700 filas) y, pedidas a la vez al abrir una pantalla, pasaban del tope.
+      # Ahora lo que depende del proyecto se calcula una vez por proyecto del
+      # usuario (`mis_proyectos_asignados()`), con las MISMAS funciones por rol. La
+      # suite compara lo que ven dieciséis personas antes y después —incluidas las
+      # que distinguen la regla vigente de una reescritura descuidada: operador con
+      # el proyecto sólo en su perfil, asignación a un proyecto de otra empresa,
+      # inquilina— . CONTROL NEGATIVO: dieciocho mutantes.
+      - name: Agua — la RLS de contadores y unidades se calcula una vez por consulta
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55599
+        run: supabase/tests/padron_rls_por_consulta/run.sh
+
+      # 20261215000000: al importar el historial, la última lectura queda como
+      # `lectura_inicial` del contador, pero la FECHA de esa base seguía siendo la de
+      # instalación: la primera lectura nueva salía con «lectura anterior» de hace
+      # años y ~1 000 días de servicio. Ahora `agua_lectura_contexto` toma la fecha
+      # de esa lectura del historial, y sólo cuando la base ES esa lectura: no si la
+      # inicial no viene del historial, ni si el historial es anterior a la
+      # instalación, ni con lecturas del sistema; el inicio de servicio puesto a
+      # mano sigue mandando. CONTROL NEGATIVO: cinco mutantes.
+      - name: Agua — la primera lectura toma la fecha del historial importado
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55600
+        run: supabase/tests/primera_lectura_historial/run.sh
+
+      # 20261231000500: corregir una lectura capturada con error. La lectura y su
+      # cálculo son inmutables por UPDATE; `agua_lectura_corregir` es la ÚNICA
+      # función que enciende la llave de corrección, y sólo con el permiso
+      # `agua.tabla.correct` (o dueño/admin), con motivo, sobre una lectura
+      # pendiente y sin factura ni pagos. Recalcula consumo e importe con la
+      # tarifa del contador, recalcula la lectura siguiente si está pendiente (si
+      # no, rechaza) y deja la fila en `agua_lecturas_correcciones`, que nadie
+      # puede escribir a mano. CONTROL NEGATIVO: quince mutantes.
+      - name: Agua — corregir una lectura queda documentado y sólo con permiso
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55601
+        run: supabase/tests/lectura_corregir/run.sh
+
       # 20261204000000: mover una unidad de proyecto arrastra sus contadores, y el
       # contador arrastra su historial importado (antes se quedaban en el proyecto
       # viejo y la carga masiva del historial no los reconocía en el nuevo). Corrige
@@ -1142,6 +1331,18 @@ jobs:
           PGBIN: ${{ steps.pg.outputs.bin }}
           PGPORT_TEST: 55568
         run: supabase/tests/rutinas_recorrido/run.sh
+
+      # 20261225000000: con CREAR y sin EDITAR, guardar el recorrido de la
+      # rutina recién creada moría en P0002 (el FOR UPDATE pedía la policy
+      # UPDATE). Ahora se bloquea la rutina propia, de la empresa y todavía sin
+      # recorrido; la existente, la ajena y la de otra empresa siguen pidiendo
+      # editar. Cadena COMPLETA: control negativo, huella exacta, dos sesiones a
+      # la vez y siete mutantes.
+      - name: Rutinas — con crear se guarda el recorrido de la rutina nueva
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55703
+        run: supabase/tests/rutinas_recorrido_crear/run.sh
 
       # 20261103000000: calendario de limpieza. Tres RPC SECURITY DEFINER leen y
       # escriben saltándose la RLS: ver no alcanza para asignar, día pasado y

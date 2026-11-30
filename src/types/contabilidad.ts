@@ -54,6 +54,8 @@ export interface AsientoContable {
   publicado_at: string | null
   created_at: string
   updated_at: string
+  /** Por qué alguna línea en otra moneda no usa la tasa mensual (20261010000000). */
+  tipo_cambio_motivo?: string | null
 }
 
 export interface AsientoLinea {
@@ -285,6 +287,142 @@ export const REVALUACION_RESULTADO_LABELS: Record<RevaluacionFxResultado, string
   ya_revaluado: 'Ya revaluado hoy',
   sin_cambio: 'Sin cambio',
   sin_tasa: 'Sin tipo de cambio',
+}
+
+// ── Depreciación de activos fijos (RPC conta_depreciar_activos) ─────────────
+// Línea recta mensual: (costo − valor residual) / vida útil, desde el mes
+// siguiente al alta. Una póliza por activo y mes; el último mes absorbe el resto.
+
+export type DepreciacionResultado =
+  | 'previsualizacion'
+  | 'aplicado'
+  | 'ya_depreciado'
+  | 'no_iniciado'
+  | 'totalmente_depreciado'
+  | 'sin_cambio'
+  | 'sin_cuentas'
+  | 'reversado'
+  | 'error'
+
+export interface DepreciacionFila {
+  activo_id: string
+  codigo: string
+  nombre: string
+  fecha_alta: string
+  costo: number
+  valor_residual: number
+  vida_util_meses: number
+  acumulada_antes: number
+  depreciacion: number
+  valor_en_libros: number
+  meses_previos_sin_depreciar: number
+  resultado: DepreciacionResultado
+  motivo: string | null
+  asiento_id: string | null
+}
+
+export const DEPRECIACION_RESULTADO_LABELS: Record<DepreciacionResultado, string> = {
+  previsualizacion: 'Por depreciar',
+  aplicado: 'Depreciado',
+  ya_depreciado: 'Ya depreciado',
+  no_iniciado: 'Aún no inicia',
+  totalmente_depreciado: 'Totalmente depreciado',
+  sin_cambio: 'Sin importe',
+  sin_cuentas: 'Faltan cuentas',
+  reversado: 'Mes reversado',
+  error: 'Error',
+}
+
+// ── Saldos iniciales por residente (RPC conta_cuotas_saldo_inicial) ─────────
+// Cada cuota pendiente del sistema anterior entra con su periodo y vencimiento,
+// y su póliza va contra la contrapartida de apertura, no contra ingreso.
+
+export type CuotaSaldoInicialResultado = 'previsualizacion' | 'cargada' | 'ya_existe' | 'rechazada' | 'error'
+
+/** Lo que se envía por fila. */
+export interface CuotaSaldoInicialInput {
+  unidad_id: string
+  periodo: string
+  monto: number
+  fecha_vencimiento?: string | null
+  mora?: number
+  tipo_cargo?: 'mantenimiento' | 'cuota_extraordinaria'
+}
+
+export interface CuotaSaldoInicialFila {
+  /** Posición (desde 1) dentro de lo enviado. */
+  fila: number
+  unidad_id: string | null
+  unidad_nombre: string | null
+  responsable_cliente_id: string | null
+  responsable_nombre: string | null
+  periodo: string | null
+  tipo_cargo: string | null
+  monto: number | null
+  mora: number
+  fecha_vencimiento: string | null
+  resultado: CuotaSaldoInicialResultado
+  motivo: string | null
+  cuota_id: string | null
+  asiento_id: string | null
+}
+
+export const CUOTA_SALDO_INICIAL_LABELS: Record<CuotaSaldoInicialResultado, string> = {
+  previsualizacion: 'Lista para cargar',
+  cargada: 'Cargada',
+  ya_existe: 'Ya existe',
+  rechazada: 'Rechazada',
+  error: 'Error',
+}
+
+// ── Fondo de reserva y caja chica en libros (20261231000300) ────────────────
+
+export type FondoReservaTipo = 'aportacion' | 'retiro' | 'rendimiento'
+
+export const FONDO_RESERVA_TIPO_LABELS: Record<FondoReservaTipo, string> = {
+  aportacion: 'Aportación',
+  retiro: 'Retiro',
+  rendimiento: 'Rendimiento',
+}
+
+/** El fondo según su registro (Condominios) y según libros. */
+export interface FondoReservaResumen {
+  /** Cuentas usadas la última vez; null si aún no hay ningún movimiento con póliza. */
+  cuenta_fondo_id: string | null
+  cuenta_contra_id: string | null
+  saldo_registro: number
+  saldo_libros: number
+  movimientos: number
+  movimientos_sin_poliza: number
+}
+
+export interface CajaChicaContable {
+  caja_id: string
+  responsable: string
+  fecha_apertura: string
+  monto_fondo: number
+  estado: 'abierta' | 'cerrada'
+  /** null = el fondo aún no está constituido en libros. */
+  cuenta_caja_id: string | null
+  vales_pendientes: number
+  total_pendiente: number
+}
+
+export type ReposicionCajaResultado = 'previsualizacion' | 'repuesto' | 'sin_cuenta'
+
+export interface ReposicionCajaFila {
+  movimiento_id: string
+  fecha: string
+  concepto: string
+  comprobante: string | null
+  monto: number
+  cuenta_gasto_id: string | null
+  cuenta_codigo: string | null
+  cuenta_nombre: string | null
+  resultado: ReposicionCajaResultado
+  motivo: string | null
+  reposicion_id: string | null
+  asiento_id: string | null
 }
 
 // ── Reglas de imputación contable ───────────────────────────────────────────
@@ -824,3 +962,97 @@ export interface ConciliacionEstadoCuenta {
     diferencia: number
   }>
 }
+
+// ── Documentos sin póliza por el camino general (20261230000100) ─────────────
+
+/** Por qué el generador no pudo asentar el documento. */
+export type CodigoOmitido = 'sin_mapeo' | 'cuenta_invalida' | 'error'
+
+export const CODIGO_OMITIDO_LABELS: Record<CodigoOmitido, string> = {
+  sin_mapeo: 'Sin cuenta asignada',
+  cuenta_invalida: 'Cuenta inválida',
+  error: 'No se pudo generar',
+}
+
+/** Una fila de `conta_omitidos_pendientes`: un documento vigente sin asiento. */
+export interface AsientoOmitido {
+  id: string
+  origen_tabla: string
+  origen_id: string
+  evento: string
+  fecha: string | null
+  concepto: string
+  importe: number
+  moneda_doc: string | null
+  codigo: CodigoOmitido
+  motivo: string
+  /** Eventos de mapeo a los que les falta cuenta (vacío si el motivo es otro). */
+  eventos_faltan: string[]
+  intentos: number
+  primer_intento: string
+  ultimo_intento: string
+}
+
+/** Respuesta de `conta_omitido_reprocesar`. */
+export interface RespuestaReprocesoOmitido {
+  resultado: 'contabilizado' | 'pendiente' | 'ya_resuelto'
+  codigo: CodigoOmitido | null
+  motivo: string | null
+  asiento_id: string | null
+  asiento_numero: number | null
+}
+
+/** Cómo se le dice a contabilidad cada tabla de origen. */
+export const ORIGEN_OMITIDO_LABELS: Record<string, string> = {
+  registros: 'Recibo de agua',
+  cuotas_condominio: 'Cuota',
+  cargos_adicionales_unidad: 'Cargo adicional',
+  pagos: 'Cobro',
+  gastos_condominio: 'Gasto',
+  ordenes_pago: 'Pago a proveedor',
+  recepciones: 'Recepción de compra',
+  banco_movimientos: 'Ajuste bancario',
+  conta_notas_credito: 'Nota de crédito',
+  conta_saldo_favor_aplicaciones: 'Aplicación de saldo a favor',
+}
+
+/** Etiqueta en pantalla de un evento de mapeo o de una cuenta especial. */
+export function etiquetaEventoContable(evento: string): string {
+  const mapeo = EVENTOS_MAPEO.find((e) => e.evento === evento)
+  if (mapeo) return `${mapeo.grupo} › ${mapeo.label}`
+  const especial = CUENTAS_ESPECIALES.find((e) => e.evento === evento)
+  return especial ? `Cuenta especial › ${especial.label}` : evento
+}
+
+// ── Antigüedad de saldos por cobrar (20261231000000) ────────────────────────
+
+/**
+ * Una fila de `conta_cxc_antiguedad`: el saldo CONTABLE de un auxiliar y unidad
+ * al corte, repartido por antigüedad (PEPS). Los tramos más `sin_asignar` suman
+ * `total`, y `total` es su saldo en la cuenta por cobrar de los libros.
+ */
+export interface AntiguedadCxcFila {
+  cliente_id: string | null
+  cliente_nombre: string | null
+  codigo_auxiliar: string | null
+  unidad_id: string | null
+  unidad_nombre: string | null
+  por_vencer: number
+  d1_30: number
+  d31_60: number
+  d61_90: number
+  d90_mas: number
+  /** Lo que no se pudo atribuir a un cargo: negativo = pagó de más. */
+  sin_asignar: number
+  total: number
+  vencimiento_mas_antiguo: string | null
+}
+
+/** Tramos de la antigüedad, en el orden en que se muestran. */
+export const TRAMOS_ANTIGUEDAD_CXC = [
+  { clave: 'por_vencer', label: 'Por vencer' },
+  { clave: 'd1_30', label: '1–30 días' },
+  { clave: 'd31_60', label: '31–60' },
+  { clave: 'd61_90', label: '61–90' },
+  { clave: 'd90_mas', label: '+90' },
+] as const satisfies ReadonlyArray<{ clave: keyof AntiguedadCxcFila; label: string }>

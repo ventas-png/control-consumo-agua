@@ -12,6 +12,7 @@ import { TiposCargoTab } from './TiposCargoTab'
 import { AuxiliaresTab } from './AuxiliaresTab'
 import { PendientesContabilizacionTab } from './PendientesContabilizacionTab'
 import { CargosPendientesTab } from './CargosPendientesTab'
+import { OtrosPendientesTab } from './OtrosPendientesTab'
 import { EstadoCuentaTab } from './EstadoCuentaTab'
 import { AjustesTab } from './AjustesTab'
 import { ProveedoresTab } from './ProveedoresTab'
@@ -20,6 +21,7 @@ import { ComprasTab } from './ComprasTab'
 import { PresupuestoTab } from './PresupuestoTab'
 import { BancosTab } from './BancosTab'
 import { EstadosFinancierosTab } from './EstadosFinancierosTab'
+import { PuestaEnMarchaPanel } from './PuestaEnMarchaPanel'
 
 type SubTab = 'polizas' | 'pendientes' | 'ajustes' | 'estadocuenta' | 'balanza' | 'eeff' | 'bancos' | 'compras' | 'cxp' | 'proveedores' | 'presupuesto' | 'catalogo' | 'reglas' | 'tiposcargo' | 'auxiliares' | 'configuracion'
 
@@ -149,6 +151,12 @@ export function ContabilidadSection() {
         </label>
       </div>
 
+      {/* Qué le falta a ESTA contabilidad para operar; desaparece cuando está completa. `key` por ledger, como las
+          pestañas: «ocultar pasos» de una contabilidad no se arrastra a otra. La clave lleva prefijo propio: es
+          HERMANA de la pestaña activa, que usa `ledgerKeyUI` tal cual, y con la misma clave React conservaba el
+          panel de la contabilidad anterior al cambiar (se veían dos). */}
+      <PuestaEnMarchaPanel key={`puesta-en-marcha:${ledgerKeyUI}`} companyId={companyId} projectId={ledgerProjectId} onIrA={setTab} />
+
       {/* Sub-menú con el mismo patrón que Condominios: una sola fila con scroll
           horizontal. Con `flex-wrap` estas 9 pestañas ocupaban cuatro líneas en
           un teléfono antes de llegar al contenido. */}
@@ -186,13 +194,23 @@ export function ContabilidadSection() {
               onIrATiposCargo={() => setTab('tiposcargo')}
             />
           </section>
+          <section aria-labelledby="pendientes-otros">
+            <h3 id="pendientes-otros" style={{ margin: '0 0 8px', fontSize: 15 }}>Otros documentos</h3>
+            <OtrosPendientesTab
+              companyId={companyId}
+              projectId={ledgerProjectId}
+              monedaBase={monedaBase}
+              onIrAConfiguracion={() => setTab('configuracion')}
+              onIrACatalogo={() => setTab('catalogo')}
+            />
+          </section>
         </div>
       )}
       {tab === 'ajustes' && (
         <AjustesTab key={ledgerKeyUI} companyId={companyId} projectId={ledgerProjectId} />
       )}
       {tab === 'estadocuenta' && (
-        <EstadoCuentaTab key={ledgerKeyUI} companyId={companyId} projectId={ledgerProjectId} monedaBase={monedaBase} />
+        <EstadoCuentaTab key={ledgerKeyUI} companyId={companyId} projectId={ledgerProjectId} monedaBase={monedaBase} ledgerNombre={ledgerNombre} />
       )}
       {tab === 'balanza' && (
         <BalanzaTab key={ledgerKeyUI} companyId={companyId} projectId={ledgerProjectId} monedaBase={monedaBase} />

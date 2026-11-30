@@ -11,11 +11,12 @@ import { ErrorBoundary } from '../ErrorBoundary'
 import { RoleGuard, AccessDenied } from '../shared/AccessDenied'
 import { SinProyectoAsignado } from '../condominios/SinProyectoAsignado'
 import type { AguaData } from '../../hooks/useAguaData'
+import { esRutaDePendientes } from '../../lib/lecturasOmitidasReglas'
 import {
   AdminClientDashboard, CalidadSection, ClientesSection, CobrosSection,
   ComunicacionSection, CondominiosDashboard, CondominiosSection,
   ContabilidadSection, ContadoresSection, ConfiguracionSection,
-  DashboardSection, EmpresaSection, HistorialSection, LecturasSection,
+  DashboardSection, EmpresaSection, HistorialSection, LecturasPendientesSection, LecturasSection,
   MapaSection, PerfilSection, RentasSection, RutasSection, ServiciosEnergiaSection,
   SuperAdminSection, TarifasSection, UnidadesSection,
 } from './lazySections'
@@ -28,6 +29,7 @@ export interface AppRoutesCtx {
   canChangeStatus: (moduleKey: string) => boolean
   canApprove: (moduleKey: string) => boolean
   canDelete: (moduleKey: string) => boolean
+  canCorregirLecturas: boolean
   agua: AguaData
   /**
    * `agua` acotado a los proyectos que operan en Manejo Agua (módulos por
@@ -103,7 +105,7 @@ export const APP_ROUTES: AppRouteDef[] = [
   },
   {
     path: '/lecturas', sectionName: 'lecturas', module: 'lecturas',
-    render: ({ aguaModulo: agua, rutaActivaParaLecturas, clearRutaActiva }) => (
+    render: ({ aguaModulo: agua, rutaActivaParaLecturas, clearRutaActiva, navigateSection }) => (
       <LecturasSection
         clientes={agua.clientes}
         unidades={agua.unidades}
@@ -116,6 +118,9 @@ export const APP_ROUTES: AppRouteDef[] = [
         rutaActiva={rutaActivaParaLecturas}
         onClearRuta={clearRutaActiva}
         onRutaCompletada={id => {
+          // La ruta de pendientes vive sólo en memoria: no hay fila que
+          // marcar; al terminarla se vuelve a la lista de pendientes.
+          if (esRutaDePendientes({ id })) { navigateSection('lecturas_pendientes'); return }
           // Las rutas recurrentes no se marcan como completadas: cada
           // ocurrencia se completa por separado y la ruta sigue activa.
           const r = agua.rutas.find(x => x.id === id)
@@ -125,8 +130,24 @@ export const APP_ROUTES: AppRouteDef[] = [
     ),
   },
   {
+    path: '/lecturas-pendientes', sectionName: 'lecturas_pendientes', module: 'lecturas_pendientes',
+    render: ({ aguaModulo: agua, canCreate, canEdit, onEjecutarRuta }) => (
+      <LecturasPendientesSection
+        unidades={agua.unidades}
+        contadores={agua.contadores}
+        clientes={agua.clientes}
+        rutas={agua.rutas}
+        proyectos={agua.proyectos}
+        registros={agua.registros}
+        onRecorrer={onEjecutarRuta}
+        canTomar={canCreate('lecturas')}
+        canDescartar={canEdit('rutas')}
+      />
+    ),
+  },
+  {
     path: '/historial', sectionName: 'historial', module: 'tabla',
-    render: ({ currentUser, aguaModulo: agua, canCreate, canEdit, canChangeStatus, canDelete }) => (
+    render: ({ currentUser, aguaModulo: agua, canCreate, canEdit, canChangeStatus, canDelete, canCorregirLecturas }) => (
       <HistorialSection
         registros={agua.registros}
         clientes={agua.clientes}
@@ -137,6 +158,8 @@ export const APP_ROUTES: AppRouteDef[] = [
         moneda={agua.moneda}
         onEstadoUpdated={agua.updateRegistroEstado}
         onRegistroDeleted={agua.deleteRegistro}
+        onRegistroCorregido={agua.reemplazarRegistro}
+        canCorregir={canCorregirLecturas}
         canEdit={canEdit('tabla')}
         canChangeStatus={canChangeStatus('tabla')}
         canDelete={canDelete('tabla')}

@@ -8,7 +8,7 @@
 // sólo si guardó, y que el final ofrezca cerrar el turno. Las reglas puras
 // están en domain/condominios/__tests__/ejecucionGuiada.test.ts.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react'
 import type {
   AreaCondominio, BloqueTurno, PersonalCondominio, PlantillaTareaCargo, TareaBloque,
 } from '../../../../types'
@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
     error: null as RowError,
   })),
   fetchInsumosDeTareas: vi.fn(async () => ({ insumos: [] as unknown[], error: null })),
-  fetchHerramientasDePlantillas: vi.fn(async () => ({
+  fetchHerramientasDelTurno: vi.fn(async () => ({
     herramientas: [] as unknown[], error: null as { message: string } | null,
   })),
   openPromptDialog: vi.fn(async () => null as Record<string, string> | null),
@@ -46,7 +46,7 @@ vi.mock('../../../../domain/condominios/tabMutations', () => ({
 }))
 vi.mock('../../../../domain/condominios/tabQueries', () => ({
   fetchInsumosDeTareas: mocks.fetchInsumosDeTareas,
-  fetchHerramientasDePlantillas: mocks.fetchHerramientasDePlantillas,
+  fetchHerramientasDelTurno: mocks.fetchHerramientasDelTurno,
 }))
 vi.mock('../../../shared/Dialog', () => ({ confirm: mocks.confirm, notify: mocks.notify }))
 vi.mock('../../../shared/PromptDialog', () => ({ openPromptDialog: mocks.openPromptDialog }))
@@ -124,16 +124,16 @@ beforeEach(() => {
   mocks.updateCondominioRow.mockResolvedValue({ error: null })
   mocks.cerrarTareaYConsumir.mockResolvedValue({ data: { consumidos: 0, no_usados: 0, sin_stock: [] }, error: null })
   mocks.fetchInsumosDeTareas.mockResolvedValue({ insumos: [], error: null })
-  mocks.fetchHerramientasDePlantillas.mockResolvedValue({ herramientas: [], error: null })
+  mocks.fetchHerramientasDelTurno.mockResolvedValue({ herramientas: [], error: null })
   mocks.confirm.mockResolvedValue({ isConfirmed: true })
 })
 afterEach(cleanup)
 
 describe('antes de iniciar: lo que hay que tener a mano', () => {
   beforeEach(() => {
-    mocks.fetchHerramientasDePlantillas.mockResolvedValue({
+    mocks.fetchHerramientasDelTurno.mockResolvedValue({
       herramientas: [
-        { plantilla_tarea_id: 'barrer', equipo_id: 'escoba', inventario_id: null, equipo_nombre: 'Escoba', cantidad: 1, obligatoria: true },
+        { plantilla_tarea_id: 'barrer', equipo_id: 'escoba', inventario_id: null, nombre: 'Escoba', estado: 'operativo', cantidad: 1, obligatoria: true },
       ],
       error: null,
     })
@@ -149,7 +149,8 @@ describe('antes de iniciar: lo que hay que tener a mano', () => {
 
     const prep = await screen.findByRole('region', { name: 'Antes de iniciar el turno' })
     await within(prep).findByText('Escoba')
-    expect(mocks.fetchHerramientasDePlantillas).toHaveBeenCalledWith(['barrer', 'vidrios'])
+    // Por el turno (RPC herramientas_del_turno), no por la lista de actividades.
+    expect(mocks.fetchHerramientasDelTurno).toHaveBeenCalledWith('blo1')
     expect(within(prep).getByText('Obligatoria')).toBeTruthy()
     expect(within(prep).getByText('Alcohol etílico 70% — 1 litro')).toBeTruthy()
     expect(within(prep).getByText('Usar rótulo de área en mantenimiento')).toBeTruthy()
@@ -186,16 +187,23 @@ describe('antes de iniciar: lo que hay que tener a mano', () => {
   })
 
   it('si no pudo leer las herramientas lo dice, y no esconde el resto', async () => {
-    mocks.fetchHerramientasDePlantillas.mockResolvedValue({ herramientas: [], error: { message: 'permiso denegado' } })
+    mocks.fetchHerramientasDelTurno.mockResolvedValue({ herramientas: [], error: { message: 'permiso denegado' } })
     montar('pendiente', recorrido())
     fireEvent.click(screen.getByText('▶ Iniciar'))
     expect((await screen.findByRole('alert')).textContent).toMatch(/permiso denegado/)
     expect(screen.getByText('Alcohol etílico 70% — 1 litro')).toBeTruthy()
   })
 
+  it('un turno sin actividades no pide herramientas: no se consulta', async () => {
+    montar('pendiente', [tarea('t1', 0)])
+    fireEvent.click(screen.getByText('▶ Iniciar'))
+    await screen.findByText('✓ Tengo todo · Iniciar turno')
+    expect(mocks.fetchHerramientasDelTurno).not.toHaveBeenCalled()
+  })
+
   it('si la base no deja iniciar, lo avisa y la preparación sigue ahí', async () => {
     mocks.fetchInsumosDeTareas.mockResolvedValue({ insumos: [], error: null })
-    mocks.fetchHerramientasDePlantillas.mockResolvedValue({ herramientas: [], error: null })
+    mocks.fetchHerramientasDelTurno.mockResolvedValue({ herramientas: [], error: null })
     mocks.updateCondominioRow.mockResolvedValue({ error: { message: 'RLS' } })
     montar('pendiente', [tarea('t1', 0)])
     fireEvent.click(screen.getByText('▶ Iniciar'))
@@ -326,8 +334,40 @@ describe('en curso: una tarjeta por vez, por paradas', () => {
     const [tabla, , patch] = mocks.updateCondominioRow.mock.calls[0] as unknown as [string, string, Record<string, unknown>]
     // 100 y no 50: la tarea recién cerrada cuenta aunque la recarga no haya vuelto.
     expect([tabla, patch.estado, patch.puntaje_completitud]).toEqual(['bloques_turno', 'completado', 100])
+    // Y por lo mismo no pregunta: la que estaba pendiente ya se resolvió aquí.
+    expect(mocks.confirm).not.toHaveBeenCalled()
     // Y el turno ya se ve cerrado: no queda un segundo «Cerrar turno» para volver a escribir.
     await waitFor(() => expect(screen.queryByText('✓ Cerrar turno')).toBeNull())
+  })
+
+  // 20261226000100: el paso opcional de la rutina llega a la tarea.
+  it('la tarjeta dice «Opcional» cuando la tarea lo es, y sólo entonces', async () => {
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1, { obligatoria: false })])
+    abrir()
+    // La parada anuncia cuál de sus tareas es opcional antes de empezar.
+    expect(screen.getAllByText('Opcional')).toHaveLength(1)
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    expect(tarjeta().getAttribute('aria-label')).toBe('Tarea 1 de 2: Tarea t1')
+    expect(within(tarjeta()).queryByText('Opcional')).toBeNull()
+
+    listo()
+    await waitFor(() => expect(tarjeta().getAttribute('aria-label')).toBe('Tarea 2 de 2: Tarea t2'))
+    const chip = within(tarjeta()).getByText('Opcional')
+    expect(chip.getAttribute('title')).toMatch(/no queda pendiente ni baja el puntaje/)
+  })
+
+  it('al cerrar, la opcional sin hacer no baja el puntaje', async () => {
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1, { obligatoria: false, estado: 'omitida' })])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    listo()
+
+    const fin = await screen.findByRole('region', { name: 'Recorrido terminado' })
+    fireEvent.click(within(fin).getByText('✓ Cerrar turno'))
+    await waitFor(() => expect(mocks.updateCondominioRow).toHaveBeenCalled())
+    const [tabla, , patch] = mocks.updateCondominioRow.mock.calls[0] as unknown as [string, string, Record<string, unknown>]
+    // 100 y no 50: suma si se hace, no resta si no.
+    expect([tabla, patch.puntaje_completitud]).toEqual(['bloques_turno', 100])
   })
 
   it('«Anterior» deja ver lo ya hecho, sin acciones de ejecutar', async () => {
@@ -358,5 +398,260 @@ describe('en curso: una tarjeta por vez, por paradas', () => {
     expect(screen.getAllByTitle('Completada')).toHaveLength(3)
     fireEvent.click(screen.getByText('▶ Volver al paso a paso'))
     expect(screen.getByRole('region', { name: /^Parada 1 de 2/ })).toBeTruthy()
+  })
+})
+
+describe('pasos marcados con la red lenta', () => {
+  type Patch = Record<string, unknown>
+  const escritos = () => mocks.updateCondominioRow.mock.calls
+    .map(c => (c as unknown as [string, string, Patch])[2].checklist_completado)
+  /** Deja correr lo que esté en camino (promesas encadenadas, renders). */
+  const unRato = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+
+  /**
+   * Cada PATCH queda colgado hasta que el test lo responde, y la base lo
+   * escribe al responderlo: el orden de las respuestas es el orden en que
+   * quedó escrito. `fallan` son los números de llamada (desde 0) que la base
+   * rechaza sin escribir.
+   */
+  function redLenta(fallan: number[] = []) {
+    const fila: { checklist_completado?: number[] } = {}
+    const colgados: Array<() => void> = []
+    let llamada = 0
+    mocks.updateCondominioRow.mockImplementation((...args: unknown[]) => {
+      const falla = fallan.includes(llamada++)
+      return new Promise(resolve => colgados.push(() => {
+        if (falla) { resolve({ error: { message: 'se cortó la red' } }); return }
+        Object.assign(fila, args[2] as Patch)
+        resolve({ error: null })
+      }))
+    })
+    /** Responde lo colgado, lo más nuevo primero, hasta que no salga nada más. */
+    const responderEnDesorden = () => act(async () => {
+      await new Promise(r => setTimeout(r, 0))
+      while (colgados.length > 0) {
+        colgados.splice(0).reverse().forEach(responder => responder())
+        await new Promise(r => setTimeout(r, 0))
+      }
+    })
+    return { fila, responderEnDesorden }
+  }
+
+  const vidrios = (over: Partial<TareaBloque> = {}) => tarea('t1', 0, {
+    titulo: 'Limpieza de vidrios', requiere_checklist: true,
+    checklist: ['Rociar', 'Pasar el paño', 'Secar'], checklist_completado: [], ...over,
+  })
+  const marcarLosTres = () => ['Rociar', 'Pasar el paño', 'Secar']
+    .forEach(paso => fireEvent.click(screen.getByLabelText(paso)))
+
+  it('tres pasos seguidos: lo último escrito es la lista entera, aunque la red responda al revés', async () => {
+    const red = redLenta()
+    montar('en_curso', [vidrios()])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    marcarLosTres()
+
+    // De a uno: el segundo no sale hasta que responda el primero.
+    await unRato()
+    expect(mocks.updateCondominioRow).toHaveBeenCalledTimes(1)
+
+    await red.responderEnDesorden()
+    expect(escritos()).toEqual([[0], [0, 1], [0, 1, 2]])
+    expect(red.fila.checklist_completado).toEqual([0, 1, 2])
+  })
+
+  it('«Listo» con los guardados todavía en camino cierra igual: la fila ya tiene los tres pasos', async () => {
+    const red = redLenta()
+    // El trigger `exigir_evidencia_al_cerrar` lee la fila, no la pantalla.
+    mocks.cerrarTareaYConsumir.mockImplementation(async () => (red.fila.checklist_completado ?? []).length === 3
+      ? { data: { consumidos: 0, no_usados: 0, sin_stock: [] }, error: null }
+      : { data: null as never, error: { message: 'EVIDENCIA: la tarea tiene el checklist a medias' } })
+    montar('en_curso', [vidrios(), tarea('t2', 1)])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    marcarLosTres()
+    listo()
+
+    await red.responderEnDesorden()
+    await waitFor(() => expect(tarjeta().getAttribute('aria-label')).toBe('Tarea 2 de 2: Tarea t2'))
+    expect(mocks.cerrarTareaYConsumir).toHaveBeenCalledWith('t1', [], undefined)
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it('«Listo» guarda la lista de la pantalla y espera la respuesta antes de cerrar', async () => {
+    montar('en_curso', [tarea('t1', 0, { requiere_checklist: true, checklist: ['Barrer', 'Trapear'], checklist_completado: [] })])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    fireEvent.click(screen.getByLabelText('Barrer'))
+    fireEvent.click(screen.getByLabelText('Trapear'))
+    await waitFor(() => expect(mocks.updateCondominioRow).toHaveBeenCalledTimes(2))
+
+    // La recarga no volvió (`tareas` sigue sin pasos): lo que vale es la pantalla.
+    let responder!: () => void
+    mocks.updateCondominioRow.mockImplementationOnce(() => new Promise(r => { responder = () => r({ error: null }) }))
+    listo()
+    await waitFor(() => expect(mocks.updateCondominioRow).toHaveBeenCalledTimes(3))
+    expect(mocks.updateCondominioRow.mock.calls[2]).toEqual(['tareas_bloque', 't1', { checklist_completado: [0, 1] }])
+
+    await unRato()
+    expect(mocks.cerrarTareaYConsumir).not.toHaveBeenCalled()
+    await act(async () => { responder() })
+    await waitFor(() => expect(mocks.cerrarTareaYConsumir).toHaveBeenCalledWith('t1', [], undefined))
+  })
+
+  it('si no se pudieron guardar los pasos, no intenta cerrar y se queda en la tarea', async () => {
+    montar('en_curso', [tarea('t1', 0, { requiere_checklist: true, checklist: ['Barrer'], checklist_completado: [] }), tarea('t2', 1)])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    fireEvent.click(screen.getByLabelText('Barrer'))
+    await waitFor(() => expect(mocks.updateCondominioRow).toHaveBeenCalledTimes(1))
+
+    mocks.updateCondominioRow.mockResolvedValueOnce({ error: { message: 'se cortó la red' } })
+    listo()
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled())
+    const [args] = mocks.notify.mock.calls[0] as unknown as [{ title: string; text: string }]
+    expect(args.text).toBe('se cortó la red')
+    expect(mocks.cerrarTareaYConsumir).not.toHaveBeenCalled()
+    expect(tarjeta().getAttribute('aria-label')).toBe('Tarea 1 de 2: Tarea t1')
+    // Lo marcado sigue a la vista: el próximo «Listo» lo vuelve a mandar.
+    expect((screen.getByLabelText('Barrer') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('un guardado que falla y ya quedó detrás de otro no avisa ni desmarca', async () => {
+    const red = redLenta([0])
+    montar('en_curso', [vidrios()])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    fireEvent.click(screen.getByLabelText('Rociar'))
+    fireEvent.click(screen.getByLabelText('Pasar el paño'))
+
+    await red.responderEnDesorden()
+    expect(red.fila.checklist_completado).toEqual([0, 1])
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('Rociar') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Pasar el paño') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('si falla el último guardado, avisa y la pantalla vuelve a lo de la fila', async () => {
+    const red = redLenta([1])
+    montar('en_curso', [vidrios()])
+    abrir()
+    fireEvent.click(screen.getByText(/^Empezar en /))
+    fireEvent.click(screen.getByLabelText('Rociar'))
+    fireEvent.click(screen.getByLabelText('Pasar el paño'))
+
+    await red.responderEnDesorden()
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText('Pasar el paño') as HTMLInputElement).checked).toBe(false)
+  })
+})
+
+describe('cerrar el turno', () => {
+  const cerrarDesdeEncabezado = () => fireEvent.click(screen.getByText('✓ Cerrar turno'))
+  const cierreDelTurno = () => mocks.updateCondominioRow.mock.calls
+    .filter(c => (c as unknown as [string])[0] === 'bloques_turno')
+
+  it('con tareas pendientes pide confirmar, diciendo cuántas y que pasan a atrasadas', async () => {
+    mocks.confirm.mockResolvedValueOnce({ isConfirmed: false })
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1), tarea('t3', 2, { estado: 'completada' })])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
+    const [opts] = mocks.confirm.mock.calls[0] as unknown as [{ title: string; text: string }]
+    expect(opts.text).toMatch(/Quedan 2 tareas pendientes/)
+    expect(opts.text).toMatch(/atrasadas/)
+    // Cancelar no cierra: el turno sigue en curso.
+    expect(cierreDelTurno()).toHaveLength(0)
+    expect(screen.getByText('✓ Cerrar turno')).toBeTruthy()
+  })
+
+  it('con tareas pendientes, si se confirma, cierra con el puntaje de lo hecho', async () => {
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1, { estado: 'completada' })])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(cierreDelTurno()).toHaveLength(1))
+    expect(mocks.confirm).toHaveBeenCalledTimes(1)
+    const [opts] = mocks.confirm.mock.calls[0] as unknown as [{ text: string }]
+    expect(opts.text).toMatch(/Queda 1 tarea pendiente/)
+    const [, id, patch] = cierreDelTurno()[0] as unknown as [string, string, Record<string, unknown>]
+    expect([id, patch.estado, patch.puntaje_completitud]).toEqual(['blo1', 'completado', 50])
+  })
+
+  // La base sólo guarda «completado» al cerrar: con obligatorias sin hacer, la tarjeta dice «Incompleto».
+  it('cerrado con pendientes confirmadas, la tarjeta dice Incompleto y no Completado', async () => {
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1)])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(cierreDelTurno()).toHaveLength(1))
+    expect(await screen.findByText('Incompleto')).toBeTruthy()
+    expect(screen.queryByText('Completado')).toBeNull()
+  })
+
+  it('un turno ya cerrado se lee por lo que quedó: Incompleto con obligatorias pendientes, Completado si no', () => {
+    const { unmount } = montar('completado', [tarea('t1', 0), tarea('t2', 1, { estado: 'completada' })])
+    expect(screen.getByText('Incompleto')).toBeTruthy()
+    unmount()
+    montar('completado', [tarea('t1', 0, { estado: 'completada' }), tarea('t2', 1, { estado: 'omitida' }), tarea('t3', 2, { obligatoria: false })])
+    expect(screen.getByText('Completado')).toBeTruthy()
+    expect(screen.queryByText('Incompleto')).toBeNull()
+  })
+
+  it('sin pendientes cierra de un toque, sin preguntar', async () => {
+    montar('en_curso', [
+      tarea('t1', 0, { estado: 'completada' }),
+      tarea('t2', 1, { estado: 'con_observacion' }),
+      tarea('t3', 2, { estado: 'omitida' }),
+    ])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(cierreDelTurno()).toHaveLength(1))
+    expect(mocks.confirm).not.toHaveBeenCalled()
+    const [, , patch] = cierreDelTurno()[0] as unknown as [string, string, Record<string, unknown>]
+    expect(patch.estado).toBe('completado')
+    await waitFor(() => expect(screen.queryByText('✓ Cerrar turno')).toBeNull())
+  })
+
+  // 20261226000100: la opcional sin hacer no pasa a atrasadas ni baja el puntaje.
+  it('si sólo quedan opcionales, cierra sin preguntar y con el puntaje entero', async () => {
+    montar('en_curso', [
+      tarea('t1', 0, { estado: 'completada' }),
+      tarea('t2', 1, { obligatoria: false }),
+    ])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(cierreDelTurno()).toHaveLength(1))
+    expect(mocks.confirm).not.toHaveBeenCalled()
+    const [, , patch] = cierreDelTurno()[0] as unknown as [string, string, Record<string, unknown>]
+    expect([patch.estado, patch.puntaje_completitud]).toEqual(['completado', 100])
+  })
+
+  it('la pregunta cuenta sólo las obligatorias pendientes', async () => {
+    mocks.confirm.mockResolvedValueOnce({ isConfirmed: false })
+    montar('en_curso', [tarea('t1', 0), tarea('t2', 1, { obligatoria: false }), tarea('t3', 2, { obligatoria: false })])
+    cerrarDesdeEncabezado()
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
+    const [opts] = mocks.confirm.mock.calls[0] as unknown as [{ text: string }]
+    expect(opts.text).toMatch(/Queda 1 tarea pendiente/)
+    expect(cierreDelTurno()).toHaveLength(0)
+  })
+
+  it('el resumen con tareas sin resolver también pregunta antes de cerrar', async () => {
+    mocks.confirm.mockResolvedValueOnce({ isConfirmed: false })
+    montar('en_curso', [
+      tarea('t1', 0, { area_id: 'a8' }),
+      tarea('t2', 1, { area_id: 'a7', estado: 'completada' }),
+    ])
+    abrir()
+    const nav = screen.getByRole('navigation', { name: 'Recorrido por áreas' })
+    fireEvent.click(within(nav).getByLabelText(/^Ir a Nivel 7/))
+    // El área ya está hecha: se ve su tarea, sin acciones, y desde ahí el resumen.
+    fireEvent.click(screen.getByText('Ver resumen ›'))
+
+    const fin = screen.getByRole('region', { name: 'Recorrido terminado' })
+    expect(fin.textContent).toMatch(/Quedan tareas sin resolver/)
+    fireEvent.click(within(fin).getByText('✓ Cerrar turno'))
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
+    expect(cierreDelTurno()).toHaveLength(0)
   })
 })

@@ -12,7 +12,13 @@ import { supabase } from '../../lib/supabase'
 import { runQuery } from '../queryFetch'
 import { contabilidadKeys } from './keys'
 import { planificarCatalogo } from './importCuentas'
+import type { Json } from '../../types/database.types'
 import type {
+  FondoReservaTipo,
+  ReposicionCajaFila,
+  CuotaSaldoInicialFila,
+  CuotaSaldoInicialInput,
+  DepreciacionFila,
   AsientoContable,
   CuentaContable,
   RevaluacionFxFila,
@@ -22,6 +28,7 @@ import type {
   ConfigTipoCargoInput,
   OrigenCargo,
   RespuestaReprocesoCargo,
+  RespuestaReprocesoOmitido,
 } from '../../types/contabilidad'
 import type { AsientoFormInput, CuentaFormInput, TipoCambioFormInput } from './schemas'
 import type { CuentaExistenteRef, CuentaImportFila, CuentaOmitida } from './importCuentas'
@@ -334,40 +341,33 @@ export function useImportarCuentasMutation(companyId?: string) {
 
 // ── Pólizas ─────────────────────────────────────────────────────────────────
 
-/** Inserta cabecera + líneas como BORRADOR (la publicación es otra acción). */
-export function useCrearAsientoBorradorMutation(companyId?: string) {
+/**
+ * Guarda una póliza MANUAL en una sola transacción del servidor
+ * (`conta_poliza_manual_guardar`, 20261230000000): cabecera + líneas y, con
+ * `publicar`, la publicación. Si cualquier paso se rechaza no queda nada.
+ *
+ * Antes eran tres peticiones (cabecera, líneas, publicar): un rechazo al
+ * publicar dejaba el borrador guardado y cada reintento creaba otro.
+ *
+ * Con `asiento_id` REEMPLAZA un borrador existente (cabecera y líneas) en vez
+ * de crear otra póliza.
+ */
+export function useGuardarPolizaManualMutation(companyId?: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (input: AsientoFormInput & { moneda_base: string }) => {
+    mutationFn: async (input: AsientoFormInput & { asiento_id?: string | null; publicar: boolean }) => {
       if (!companyId) throw new Error('Falta companyId.')
-      const cab = await runQuery<AsientoContable[]>((signal) =>
+      const asiento = await runQuery<AsientoContable>((signal) =>
         supabase
-          .from('conta_asientos')
-          .insert({
-            company_id: companyId,
-            project_id: input.project_id,
-            fecha: input.fecha,
-            tipo: input.tipo,
-            concepto: input.concepto,
-            estado: 'borrador',
-            origen: 'manual',
-            moneda_base: input.moneda_base,
-            tipo_cambio_motivo: input.tipo_cambio_motivo || null,
-          })
-          .select()
-          .abortSignal(signal),
-      )
-      const asiento = cab?.[0]
-      if (!asiento) throw new Error('No se pudo crear la póliza.')
-      await runQuery((signal) =>
-        supabase
-          .from('conta_asiento_lineas')
-          .insert(
-            input.lineas.map((l, i) => ({
-              asiento_id: asiento.id,
-              company_id: companyId,
+          .rpc('conta_poliza_manual_guardar', {
+            p_asiento_id: input.asiento_id ?? null,
+            p_project_id: input.project_id ?? null,
+            p_fecha: input.fecha,
+            p_tipo: input.tipo,
+            p_concepto: input.concepto,
+            p_tipo_cambio_motivo: input.tipo_cambio_motivo || null,
+            p_lineas: input.lineas.map((l) => ({
               cuenta_id: l.cuenta_id,
-              orden: i + 1,
               descripcion: l.descripcion || null,
               debe: l.debe,
               haber: l.haber,
@@ -375,9 +375,11 @@ export function useCrearAsientoBorradorMutation(companyId?: string) {
               monto_origen: l.monto_origen ?? null,
               tipo_cambio: l.tipo_cambio ?? null,
             })),
-          )
+            p_publicar: input.publicar,
+          })
           .abortSignal(signal),
       )
+      if (!asiento) throw new Error('No se pudo guardar la póliza.')
       return asiento
     },
     onSuccess: () => {
@@ -556,6 +558,147 @@ export function useRevaluarFxMutation() {
   })
 }
 
+// ── Depreciación mensual de activos fijos ───────────────────────────────────
+// El cálculo (línea recta) y las pólizas viven en el RPC conta_depreciar_activos,
+// idempotente por activo+mes. La previsualización no escribe nada.
+
+export function useDepreciarActivosMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { periodo: string; aplicar: boolean; projectId: string | null }) =>
+      await runQuery<DepreciacionFila[]>((signal) =>
+        supabase
+          .rpc('conta_depreciar_activos', {
+            p_periodo: vars.periodo,
+            p_aplicar: vars.aplicar,
+            p_project_id: vars.projectId,
+          })
+          .abortSignal(signal),
+      ),
+    onSuccess: (_data, vars) => {
+      if (vars.aplicar) void qc.invalidateQueries({ queryKey: contabilidadKeys.all })
+    },
+  })
+}
+
+// ── Saldos iniciales por residente ──────────────────────────────────────────
+// Carga las cuotas pendientes del sistema anterior (RPC conta_cuotas_saldo_inicial):
+// cada una con su póliza contra la contrapartida de apertura. La vista previa
+// valida fila por fila y no escribe.
+
+export function useCuotasSaldoInicialMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: {
+      projectId: string
+      fecha: string
+      filas: CuotaSaldoInicialInput[]
+      aplicar: boolean
+      contrapartidaCuentaId: string | null
+    }) =>
+      await runQuery<CuotaSaldoInicialFila[]>((signal) =>
+        supabase
+          .rpc('conta_cuotas_saldo_inicial', {
+            p_project_id: vars.projectId,
+            p_fecha: vars.fecha,
+            p_filas: vars.filas as unknown as Json,
+            p_aplicar: vars.aplicar,
+            p_contrapartida_cuenta_id: vars.contrapartidaCuentaId,
+          })
+          .abortSignal(signal),
+      ),
+    onSuccess: (_data, vars) => {
+      if (!vars.aplicar) return
+      void qc.invalidateQueries({ queryKey: contabilidadKeys.all })
+      // Las cuotas nuevas también son de Condominios (cuotas, estado de cuenta, morosidad).
+      void qc.invalidateQueries({ queryKey: ['condominios'] })
+    },
+  })
+}
+
+// ── Fondo de reserva y caja chica ───────────────────────────────────────────
+// Cada movimiento deja su póliza (20261231000300). Los tres invalidan también
+// Condominios: escriben en el registro del fondo y en los movimientos de caja.
+
+function invalidarFondos(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: contabilidadKeys.all })
+  void qc.invalidateQueries({ queryKey: ['condominios'] })
+}
+
+export function useFondoReservaTrasladoMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: {
+      projectId: string
+      tipo: FondoReservaTipo
+      monto: number
+      fecha: string
+      concepto: string
+      cuentaFondoId: string
+      cuentaContraId: string
+      referencia: string | null
+    }) =>
+      ((await runQuery<Array<{ movimiento_id: string; asiento_id: string; saldo_fondo: number }>>((signal) =>
+        supabase
+          .rpc('conta_fondo_reserva_traslado', {
+            p_project_id: vars.projectId,
+            p_tipo: vars.tipo,
+            p_monto: vars.monto,
+            p_fecha: vars.fecha,
+            p_concepto: vars.concepto,
+            p_cuenta_fondo_id: vars.cuentaFondoId,
+            p_cuenta_contra_id: vars.cuentaContraId,
+            p_referencia: vars.referencia,
+          })
+          .abortSignal(signal),
+      )) ?? [])[0] ?? null,
+    onSuccess: () => invalidarFondos(qc),
+  })
+}
+
+export function useCajaChicaConstituirMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { cajaId: string; fecha: string; cuentaCajaId: string; cuentaBancoId: string }) =>
+      await runQuery<string>((signal) =>
+        supabase
+          .rpc('conta_caja_chica_constituir', {
+            p_caja_id: vars.cajaId,
+            p_fecha: vars.fecha,
+            p_cuenta_caja_id: vars.cuentaCajaId,
+            p_cuenta_banco_id: vars.cuentaBancoId,
+          })
+          .abortSignal(signal),
+      ),
+    onSuccess: () => invalidarFondos(qc),
+  })
+}
+
+export function useCajaChicaReponerMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: {
+      cajaId: string
+      fecha: string
+      cuentaBancoId: string
+      lineas: Array<{ movimiento_id: string; cuenta_gasto_id: string }>
+      aplicar: boolean
+    }) =>
+      await runQuery<ReposicionCajaFila[]>((signal) =>
+        supabase
+          .rpc('conta_caja_chica_reponer', {
+            p_caja_id: vars.cajaId,
+            p_fecha: vars.fecha,
+            p_cuenta_banco_id: vars.cuentaBancoId,
+            p_lineas: vars.lineas as unknown as Json,
+            p_aplicar: vars.aplicar,
+          })
+          .abortSignal(signal),
+      ),
+    onSuccess: (_data, vars) => { if (vars.aplicar) invalidarFondos(qc) },
+  })
+}
+
 // ── Reglas de imputación ────────────────────────────────────────────────────
 //
 // Se escriben DIRECTO vía RLS, como cuentas y mapeos: sólo company_owner/admin
@@ -667,6 +810,32 @@ export function useReprocesarCargoMutation(companyId?: string) {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: contabilidadKeys.cargosPendientesDeEmpresa(companyId) })
+      void qc.invalidateQueries({ queryKey: contabilidadKeys.estadoCuentaDeEmpresa(companyId) })
+      // Un asiento nuevo cambia pólizas y saldos de todos los reportes.
+      void qc.invalidateQueries({ queryKey: [...contabilidadKeys.all, 'asientos'] })
+      void qc.invalidateQueries({ queryKey: [...contabilidadKeys.all, 'balanza'] })
+    },
+  })
+}
+
+/**
+ * Reprocesa un documento sin póliza del camino general: el servidor repite la
+ * llamada al generador que guardó al omitirlo. Si la causa ya se corrigió,
+ * asienta y la fila sale de la bandeja; si no, vuelve con el motivo vigente.
+ */
+export function useReprocesarOmitidoMutation(companyId?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string): Promise<RespuestaReprocesoOmitido> => {
+      const filas = await runQuery<RespuestaReprocesoOmitido[]>((signal) =>
+        supabase.rpc('conta_omitido_reprocesar', { p_id: id }).abortSignal(signal),
+      )
+      const fila = filas?.[0]
+      if (!fila) throw new Error('El servidor no devolvió resultado del reproceso.')
+      return fila
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: contabilidadKeys.omitidosDeEmpresa(companyId) })
       void qc.invalidateQueries({ queryKey: contabilidadKeys.estadoCuentaDeEmpresa(companyId) })
       // Un asiento nuevo cambia pólizas y saldos de todos los reportes.
       void qc.invalidateQueries({ queryKey: [...contabilidadKeys.all, 'asientos'] })
