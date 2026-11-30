@@ -6,7 +6,7 @@
 // recalcula la lectura siguiente del contador si la hay.
 import { useState } from 'react'
 import type { Registro } from '../../types'
-import { corregirLectura, MOTIVO_CORRECCION_MIN, type ResultadoCorreccion } from '../../domain/agua/correcciones'
+import { corregirLectura, formatLectura, MOTIVO_CORRECCION_MIN, type ResultadoCorreccion } from '../../domain/agua/correcciones'
 import { EditModal } from '../shared/EditModal'
 import { Button } from '../shared/Button'
 import { PhotoLightbox } from '../shared'
@@ -47,9 +47,9 @@ export function CorregirLecturaModal({ registro, numeroContador, siguiente, onCl
   if (!Number.isNaN(nueva)) {
     if (nueva < 0) aviso = 'La lectura no puede ser negativa.'
     else if (nueva === Number(registro.lectura_actual)) aviso = 'Es el mismo valor que ya tiene la lectura.'
-    else if (!esReset && nueva < anterior) aviso = `No puede ser menor que la lectura anterior (${formatNumber(anterior, 0)}).`
+    else if (!esReset && nueva < anterior) aviso = `No puede ser menor que la lectura anterior (${formatLectura(anterior)}).`
     else if (siguiente && !siguiente.es_reset && nueva > Number(siguiente.lectura_actual)) {
-      aviso = `No puede ser mayor que la lectura siguiente de este contador (${formatNumber(siguiente.lectura_actual, 0)} del ${formatDate(siguiente.fecha)}).`
+      aviso = `No puede ser mayor que la lectura siguiente de este contador (${formatLectura(siguiente.lectura_actual)} del ${formatDate(siguiente.fecha)}).`
     }
   }
   const consumoNuevo = Number.isNaN(nueva) || aviso
@@ -69,7 +69,7 @@ export function CorregirLecturaModal({ registro, numeroContador, siguiente, onCl
       setError(err ?? 'No se pudo corregir la lectura.')
       return
     }
-    notify({ variant: 'success', title: 'Lectura corregida', text: `${formatNumber(registro.lectura_actual, 0)} → ${formatNumber(nueva, 0)}. Quedó registrado con su motivo.` })
+    notify({ variant: 'success', title: 'Lectura corregida', text: `${formatLectura(registro.lectura_actual)} → ${formatLectura(nueva)}. Quedó registrado con su motivo.` })
     onCorregida(data)
   }
 
@@ -91,8 +91,8 @@ export function CorregirLecturaModal({ registro, numeroContador, siguiente, onCl
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', background: 'var(--at-surface-2)', borderRadius: 10, padding: '10px 12px' }}>
             <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
-              <div>Lectura anterior: <strong>{formatNumber(anterior, 0)}</strong></div>
-              <div>Lectura registrada: <strong data-testid="lectura-registrada">{formatNumber(registro.lectura_actual, 0)}</strong> · consumo {formatNumber(registro.consumo)} m³</div>
+              <div>Lectura anterior: <strong>{formatLectura(anterior)}</strong></div>
+              <div>Lectura registrada: <strong data-testid="lectura-registrada">{formatLectura(registro.lectura_actual)}</strong> · consumo {formatNumber(registro.consumo)} m³</div>
             </div>
             <Button variant="secondary" onClick={() => setVerFoto(true)} aria-label="Ver imagen de la lectura">🖼️ Ver imagen</Button>
           </div>
@@ -138,7 +138,7 @@ export function CorregirLecturaModal({ registro, numeroContador, siguiente, onCl
 
           {siguiente && (
             <p style={{ ...ayuda, margin: 0, background: 'var(--at-warning-tint)', color: 'var(--at-warning-strong)', borderRadius: 8, padding: '8px 10px' }} data-testid="aviso-siguiente">
-              Este contador tiene una lectura posterior ({formatNumber(siguiente.lectura_actual, 0)} del {formatDate(siguiente.fecha)}). Su consumo e importe también se recalculan con el valor corregido.
+              Este contador tiene una lectura posterior ({formatLectura(siguiente.lectura_actual)} del {formatDate(siguiente.fecha)}). Su consumo e importe también se recalculan con el valor corregido.
             </p>
           )}
 

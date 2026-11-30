@@ -7,6 +7,8 @@ import {
   isValidTotpCode,
   classifyMfaVerifyError,
   tokenEsDeContrasena,
+  tokenEsDeEnlaceDeCorreo,
+  metodosDelToken,
 } from '../mfa'
 
 describe('needsTotpStepUp', () => {
@@ -97,5 +99,28 @@ describe('tokenEsDeContrasena', () => {
     expect(tokenEsDeContrasena(jwt({ sub: 'u1' }))).toBe(false)
     expect(tokenEsDeContrasena('no-es-un-jwt')).toBe(false)
     expect(tokenEsDeContrasena('a.%%%.c')).toBe(false)
+  })
+})
+
+describe('tokenEsDeEnlaceDeCorreo', () => {
+  const jwt = (amr: unknown) =>
+    `x.${btoa(JSON.stringify({ amr })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.x`
+
+  it('recuperación, invitación, enlace mágico y código del correo → true (también tras un refresco)', () => {
+    for (const m of ['recovery', 'invite', 'magiclink', 'otp', 'email/signup']) {
+      expect(tokenEsDeEnlaceDeCorreo(jwt([{ method: m, timestamp: 1 }]))).toBe(true)
+    }
+    expect(tokenEsDeEnlaceDeCorreo(jwt([{ method: 'token_refresh' }, { method: 'recovery' }]))).toBe(true)
+  })
+  it('contraseña, Google/Apple, o mezclado con ellos → false', () => {
+    expect(tokenEsDeEnlaceDeCorreo(jwt([{ method: 'password' }]))).toBe(false)
+    expect(tokenEsDeEnlaceDeCorreo(jwt([{ method: 'oauth' }]))).toBe(false)
+    expect(tokenEsDeEnlaceDeCorreo(jwt([{ method: 'recovery' }, { method: 'oauth' }]))).toBe(false)
+  })
+  it('token ilegible o sin amr → false: ante la duda se pide el código', () => {
+    expect(tokenEsDeEnlaceDeCorreo(undefined)).toBe(false)
+    expect(tokenEsDeEnlaceDeCorreo('no-es-un-jwt')).toBe(false)
+    expect(tokenEsDeEnlaceDeCorreo(jwt([]))).toBe(false)
+    expect(metodosDelToken(jwt([{ method: 'oauth' }, 'totp', 42]))).toEqual(['oauth', 'totp'])
   })
 })

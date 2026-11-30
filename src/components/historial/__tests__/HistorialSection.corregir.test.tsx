@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../lib/supabase', () => ({
   supabase: {
     rpc: mocks.rpc,
-    from: () => ({ select: () => ({ eq: () => ({ order: mocks.correcciones }) }) }),
+    from: () => ({ select: () => ({ or: () => ({ order: mocks.correcciones }) }) }),
   },
 }))
 vi.mock('../../../domain/agua/mutations', () => ({
@@ -213,7 +213,50 @@ describe('rastro de la corrección en el detalle', () => {
   })
 })
 
+describe('rastro en la lectura siguiente, recalculada por corregir la anterior', () => {
+  it('dice que se recalculó, con su importe antes → después, quién y el motivo', async () => {
+    mocks.correcciones.mockResolvedValue({
+      data: [{
+        id: 'cor-2', registro_id: 'reg-0', motivo: 'La imagen muestra 1109 y se digitó 1100',
+        lectura_antes: '1100', lectura_despues: '1109', consumo_antes: '50', consumo_despues: '59',
+        monto_antes: '1270.00', monto_despues: '1495.00', siguiente_registro_id: 'reg-1',
+        siguiente_monto_antes: '1145.00', siguiente_monto_despues: '920.00',
+        corregido_por: 'u-9', corregido_por_nombre: 'Cora Supervisora', corregido_at: '2026-10-20T16:00:00Z',
+      }],
+      error: null,
+    })
+    renderSection()
+    const dialog = abrirDetalle()
+    const bloque = await within(dialog).findByTestId('recalculos-lectura')
+    expect(bloque.textContent).toContain('Recalculada porque se corrigió la lectura anterior')
+    expect(bloque.textContent).toContain('Lectura anterior: 1,100 → 1,109')
+    expect(bloque.textContent).toContain('1,145.00')
+    expect(bloque.textContent).toContain('920.00')
+    expect(bloque.textContent).toContain('Cora Supervisora')
+    // No es una corrección de SU valor: ese bloque no aparece.
+    expect(within(dialog).queryByTestId('correcciones-lectura')).toBeNull()
+  })
+})
+
+describe('lecturas con decimales', () => {
+  it('el modal muestra el valor guardado con sus decimales, no redondeado', () => {
+    const conDecimales = { ...registro, lectura_actual: 1153.6 } as unknown as Registro
+    renderSection({ registros: [conDecimales] })
+    const modal = abrirCorreccion()
+    expect(within(modal).getByTestId('lectura-registrada').textContent).toBe('1,153.6')
+  })
+})
+
 describe('lecturaSiguiente', () => {
+  it('con la misma fecha manda la secuencia, como en la base, no la hora de creación', () => {
+    const cambio = { ...registro, id: 'reg-a', secuencia: 7, created_at: '2026-10-14T18:00:00Z' } as unknown as Registro
+    const primeraDelNuevo = { ...registro, id: 'reg-b', secuencia: 8, created_at: '2026-10-14T09:00:00Z' } as unknown as Registro
+    const otra = { ...posterior, id: 'reg-c', secuencia: 9 } as unknown as Registro
+    expect(lecturaSiguiente(cambio, [otra, primeraDelNuevo, cambio])?.id).toBe('reg-b')
+    expect(lecturaSiguiente(primeraDelNuevo, [otra, primeraDelNuevo, cambio])?.id).toBe('reg-c')
+  })
+
+
   it('es la inmediata posterior del mismo contador', () => {
     const tercera = { ...posterior, id: 'reg-4', fecha: '2026-12-14' } as unknown as Registro
     const ajena = { ...posterior, id: 'reg-5', contador_id: 'cont-2', fecha: '2026-10-20' } as unknown as Registro

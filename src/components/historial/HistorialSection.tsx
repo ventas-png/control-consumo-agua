@@ -21,7 +21,7 @@ import { fetchHistorialLecturasProyectoResultado, type HistorialLectura } from '
 import { filasDeHistorial, ESTADO_HISTORICO, type FilaLectura } from '../../lib/historialImportado'
 import { TabStrip } from '../shared/TabStrip'
 import { CorregirLecturaModal } from './CorregirLecturaModal'
-import { fetchCorreccionesDeRegistro, type CorreccionLectura } from '../../domain/agua/correcciones'
+import { fetchCorreccionesDeRegistro, formatLectura, type CorreccionLectura } from '../../domain/agua/correcciones'
 
 // La pestaña de análisis trae Chart.js: se baja sólo cuando se abre.
 const AnalisisLecturasPanel = lazy(() => import('./AnalisisLecturasPanel').then(m => ({ default: m.AnalisisLecturasPanel })))
@@ -882,12 +882,20 @@ export function HistorialSection({
  */
 export function lecturaSiguiente(r: Registro, registros: Registro[]): Registro | null {
   if (!r.contador_id) return null
-  const clave = (x: Registro) => `${x.fecha ?? ''}|${x.created_at ?? ''}|${x.id}`
-  const propia = clave(r)
+  // El mismo orden total que usa la base (agua_lectura_contexto): secuencia,
+  // fecha, creación, id. Sin la secuencia, dos lecturas del mismo día (un
+  // cambio de medidor y la primera del nuevo) podían quedar al revés.
+  const despues = (a: Registro, b: Registro): boolean => {
+    const sa = a.secuencia ?? 0, sb = b.secuencia ?? 0
+    if (sa !== sb) return sa > sb
+    const ka = `${a.fecha ?? ''}|${a.created_at ?? ''}|${a.id}`
+    const kb = `${b.fecha ?? ''}|${b.created_at ?? ''}|${b.id}`
+    return ka > kb
+  }
   let mejor: Registro | null = null
   for (const x of registros) {
-    if (x.contador_id !== r.contador_id || x.id === r.id || clave(x) <= propia) continue
-    if (!mejor || clave(x) < clave(mejor)) mejor = x
+    if (x.contador_id !== r.contador_id || x.id === r.id || !despues(x, r)) continue
+    if (!mejor || despues(mejor, x)) mejor = x
   }
   return mejor
 }
@@ -912,7 +920,10 @@ function RegistroDetalle({ registro: r, moneda, total, numeroContador }: {
     let vigente = true
     fetchCorreccionesDeRegistro(r.id).then(filas => { if (vigente) setCorrecciones(filas) })
     return () => { vigente = false }
-  }, [r.id, r.lectura_actual])
+  }, [r.id, r.lectura_actual, r.lectura_anterior, r.monto_calculado])
+  // Las de su propio valor, y las de la lectura anterior que la recalcularon.
+  const propias = correcciones.filter(c => c.registro_id === r.id)
+  const porLaAnterior = correcciones.filter(c => c.registro_id !== r.id)
 
   const periodo = r.fecha_lectura_anterior
     ? `${formatDate(r.fecha_lectura_anterior)} → ${formatDate(r.fecha)}`
@@ -952,17 +963,40 @@ function RegistroDetalle({ registro: r, moneda, total, numeroContador }: {
         </div>
       )}
 
-      {correcciones.length > 0 && (
+      {propias.length > 0 && (
         <div style={{ background: 'var(--at-warning-tint)', borderRadius: 8, padding: '10px 12px' }} data-testid="correcciones-lectura">
           <div style={{ ...detailLabelStyle, color: 'var(--at-warning-strong)' }}>
-            ✏️ Lectura corregida ({correcciones.length} {correcciones.length === 1 ? 'vez' : 'veces'})
+            ✏️ Lectura corregida ({propias.length} {propias.length === 1 ? 'vez' : 'veces'})
           </div>
           <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {correcciones.map(c => (
+            {propias.map(c => (
               <li key={c.id} style={{ fontSize: 13, color: 'var(--at-ink)', overflowWrap: 'anywhere' }}>
                 <div>
-                  <strong>{formatNumber(c.lectura_antes, 0)} → {formatNumber(c.lectura_despues, 0)}</strong>
+                  <strong>{formatLectura(c.lectura_antes)} → {formatLectura(c.lectura_despues)}</strong>
                   {c.monto_antes != null && <> · {formatCurrency(c.monto_antes, moneda)} → {formatCurrency(c.monto_despues, moneda)}</>}
+                </div>
+                <div style={{ color: 'var(--at-ink-2)' }}>
+                  {c.corregido_por_nombre ?? 'Usuario'} · {formatDateTime(c.corregido_at)}
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>Motivo: {c.motivo}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {porLaAnterior.length > 0 && (
+        <div style={{ background: 'var(--at-warning-tint)', borderRadius: 8, padding: '10px 12px' }} data-testid="recalculos-lectura">
+          <div style={{ ...detailLabelStyle, color: 'var(--at-warning-strong)' }}>
+            ✏️ Recalculada porque se corrigió la lectura anterior ({porLaAnterior.length} {porLaAnterior.length === 1 ? 'vez' : 'veces'})
+          </div>
+          <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {porLaAnterior.map(c => (
+              <li key={c.id} style={{ fontSize: 13, color: 'var(--at-ink)', overflowWrap: 'anywhere' }}>
+                <div>
+                  <strong>Lectura anterior: {formatLectura(c.lectura_antes)} → {formatLectura(c.lectura_despues)}</strong>
+                  {c.siguiente_monto_antes != null && c.siguiente_monto_despues != null
+                    && <> · {formatCurrency(c.siguiente_monto_antes, moneda)} → {formatCurrency(c.siguiente_monto_despues, moneda)}</>}
                 </div>
                 <div style={{ color: 'var(--at-ink-2)' }}>
                   {c.corregido_por_nombre ?? 'Usuario'} · {formatDateTime(c.corregido_at)}
