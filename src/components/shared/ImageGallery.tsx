@@ -78,6 +78,7 @@ export function ImageGallery({ urls, maxVisible = 4, bucket }: Props) {
         <ModalPortal>
         <div
           ref={dialogRef}
+          className="at-bajo-barra-estado"
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', outline: 'none' }}
           onClick={() => setLightbox(null)}
           onKeyDown={onKeyDown}

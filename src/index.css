@@ -655,7 +655,8 @@ body::before {
   pointer-events: none;
 }
 /* Pantallas completas con una tarjeta centrada (registro, 2FA, restablecer
- * contraseña…): llevan su padding inline, así que el hueco de la barra de estado
+ * contraseña…) y capas a pantalla completa con contenido pegado arriba (visor
+ * de fotos, modales que empiezan en el borde superior): llevan su padding inline, así que el hueco de la barra de estado
  * se suma con un borde transparente. El fondo sigue pintándose debajo y, con
  * `box-sizing: border-box`, el `min-height: 100vh` no crece. */
 .at-bajo-barra-estado {

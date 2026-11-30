@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../types/database.types'
 import { extractOAuthCallbackError, type OAuthCallbackError } from '../domain/auth/oauthCallbackError'
 import { isNative } from './platform'
-import { almacenDeSesion } from './authStorage'
+import { almacenDeSesionSupabase } from './authStorage'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -15,7 +15,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // sobrevive al cierre) y localStorage en la app nativa y en la web instalada
 // como app, donde tiene que sobrevivir a cerrarla. El porqué de cada caso, y por
 // qué el almacén debe ser síncrono, está en lib/authStorage.ts.
-const authStorage = almacenDeSesion()
+const authStorage = almacenDeSesionSupabase
 
 // Intercept Gmail OAuth callbacks BEFORE Supabase initializes.
 // With detectSessionInUrl: true, Supabase would try to exchange any ?code= param
