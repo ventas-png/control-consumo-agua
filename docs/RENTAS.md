@@ -216,5 +216,6 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
   (nombre en español, alias como «EEUU», o código); vacía no pisa lo guardado, y un país que no se reconoce rechaza la fila.
 - La pestaña STR de Condominios captura el mismo dato con el mismo buscador (junto al huésped) y lo muestra en la
   tarjeta de la reserva: es la misma columna `reservas_str.huesped_pais`, así que lo puesto en un lado se ve en el otro.
-  La carga masiva de STR todavía no trae columna de país.
+  La carga masiva de STR acepta la columna opcional `huesped_pais` (migración `20261231000800_str_importar_pais`): la
+  pantalla convierte el nombre o alias al código y el servidor rechaza la fila si no queda un código de dos letras.
 

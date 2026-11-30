@@ -15,6 +15,7 @@
 #                 inventario
 #   5 · concurrencia  con SESIONES REALES: el mismo lote aplicado dos veces a la vez y dos
 #                 lotes con el mismo contenido a la vez
+#   5b · país     20261231000800 (huesped_pais en la carga): DOS veces, invariantes y 2 mutantes
 #   6 · mutantes  copias de la migración, cada una sin una compuerta: la suite DEBE fallar
 #
 # USO:  supabase/tests/str_importacion/run.sh
@@ -28,6 +29,7 @@ EVID="$RAIZ/supabase/tests/housekeeping_evidencias"
 RESP="$RAIZ/supabase/tests/housekeeping_responsable"
 MIGS="$RAIZ/supabase/migrations"
 NUESTRA="$MIGS/20261031000100_str_reservas_importar.sql"
+PAIS="$MIGS/20261231000800_str_importar_pais.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
 export PATH
@@ -61,7 +63,7 @@ sleep 2
 
 export PGHOST="$SOCK" PGPORT="$PUERTO" PGUSER=postgres
 psql -q -d postgres -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;" >/dev/null
-for db in stri strm1 strm2 strm3 strm4 strm5; do psql -q -d postgres -c "CREATE DATABASE $db" >/dev/null; done
+for db in stri strm1 strm2 strm3 strm4 strm5 strp1 strp2; do psql -q -d postgres -c "CREATE DATABASE $db" >/dev/null; done
 
 aplicar() { PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$2" >/dev/null; }
 huella() { psql -q -At -d "$1" -f "$AQUI/huella.sql"; }
@@ -153,6 +155,43 @@ D_N=$(cat "$SALIDAS"/n1.txt "$SALIDAS"/n2.txt | grep -c 'STR_IMPORT_DUPLICADO\|S
 [ "$N_N" = "2" ] && [ "$D_N" = "1" ] \
   && echo "  OK    N · dos lotes con el mismo contenido a la vez: uno se aplicó (2 reservas) y el otro se rechazó" \
   || { echo "❌ N · reservas=$N_N rechazos=$D_N"; cat "$SALIDAS"/n1.txt "$SALIDAS"/n2.txt; exit 1; }
+
+echo "── 5b · país del huésped en la carga (20261231000800), DOS veces ────────"
+# La columna la agrega 20261211000000 (que también toca rentas_reservas, ausente en este
+# fixture): aquí se reproduce sólo su parte de reservas_str.
+COLUMNA_PAIS="ALTER TABLE public.reservas_str ADD COLUMN IF NOT EXISTS huesped_pais text CHECK (huesped_pais IS NULL OR huesped_pais ~ '^[A-Z]{2}\$');"
+con_pais() {   # $1 = base · $2 = migración del país
+  psql -q -v ON_ERROR_STOP=1 -d "$1" -c "$COLUMNA_PAIS" >/dev/null
+  aplicar "$1" "$2"
+}
+if PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -d stri -f "$PAIS" >/dev/null 2>&1; then
+  echo "❌ la migración del país se aplicó sin la columna reservas_str.huesped_pais"; exit 1
+fi
+echo "  OK    sin la columna huesped_pais la migración se niega a aplicarse"
+con_pais stri "$PAIS"
+H1=$(huella stri)
+aplicar stri "$PAIS"
+H2=$(huella stri)
+[ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración del país cambió el catálogo"; exit 1; }
+SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d stri -f "$AQUI/assert_pais.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
+echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
+mutante_pais() {   # $1 = base · $2 = etiqueta · $3 = patrón · $4 = reemplazo
+  grep -qF -- "$3" "$PAIS" || { echo "❌ el mutante «$2» no encuentra su línea: $3"; exit 1; }
+  python3 - "$PAIS" "$MUT" "$3" "$4" <<'PY'
+import sys
+src, dst, pat, rep = sys.argv[1:5]
+s = open(src, encoding='utf-8').read()
+open(dst, 'w', encoding='utf-8').write(s.replace(pat, rep, 1))
+PY
+  preparar "$1" "$NUESTRA"
+  con_pais "$1" "$MUT"
+  if psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$AQUI/assert_pais.sql" >/dev/null 2>&1; then
+    echo "❌ el mutante «$2» pasó la suite: la regla no está probada"; exit 1
+  fi
+  echo "  OK    sin [$2] la suite falla"
+}
+mutante_pais strp1 "forma del código de país" "IF v_pais IS NOT NULL AND v_pais !~ '^[A-Z]{2}\$' THEN" "IF false THEN"
+mutante_pais strp2 "el país se escribe al aplicar" "d->>'huesped_telefono', d->>'huesped_pais'," "d->>'huesped_telefono', NULL,"
 
 echo "── 6/6 · mutantes: sin cada compuerta, la suite debe fallar ────────────"
 mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo

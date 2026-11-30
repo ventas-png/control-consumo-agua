@@ -154,4 +154,13 @@ describe('Carga masiva de reservas STR', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(m.rpc).toHaveBeenCalledWith('str_reservas_importar_descartar', { p_lote_id: 'L1' })
   })
+
+  it('la vista previa muestra el país de cada huésped', async () => {
+    const v = vista(0)
+    v.filas[0] = { ...v.filas[0], datos: { ...datos, huesped_pais: 'GT' } }
+    m.rpc.mockResolvedValueOnce({ data: v, error: null })
+    abrir()
+    await subir()
+    expect(within(screen.getByTestId('fila-1')).getByText('🇬🇹 Guatemala')).toBeTruthy()
+  })
 })
