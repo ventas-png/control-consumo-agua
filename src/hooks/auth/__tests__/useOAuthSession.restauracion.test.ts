@@ -43,8 +43,18 @@ vi.mock('../../../domain/auth/oauthCallbackError', () => ({ describeOAuthCallbac
 import { useOAuthSession } from '../useOAuthSession'
 
 const SESION = { user_id: 'u1', email: 'ana@example.com' } as unknown as UserSession
-const tokenDe = (provider: string) => ({
-  data: { session: { user: { id: 'u1', email: 'ana@example.com', app_metadata: { provider } }, expires_at: 1 } },
+/** Access token (JWT sin firma válida) cuyo claim `amr` dice con qué método se entró. */
+const jwt = (metodo: string) =>
+  `x.${btoa(JSON.stringify({ amr: [{ method: metodo, timestamp: 1 }] })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.x`
+/** `provider` es con qué se CREÓ la cuenta; `metodo`, con qué se entró esta vez. */
+const tokenDe = (provider: string, metodo = provider === 'email' ? 'password' : 'oauth') => ({
+  data: {
+    session: {
+      user: { id: 'u1', email: 'ana@example.com', app_metadata: { provider } },
+      expires_at: 1,
+      access_token: jwt(metodo),
+    },
+  },
 })
 const AAL1_SIN_TOTP = { data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }
 const AAL1_DEBE_TOTP = { data: { currentLevel: 'aal1', nextLevel: 'aal2' }, error: null }
@@ -191,6 +201,16 @@ describe('useOAuthSession — segundo factor al restaurar', () => {
   })
 
   it('una cuenta de contraseña sin segundo factor pendiente se restaura con normalidad', async () => {
+    const setCurrentUser = vi.fn()
+    renderHook(() => useOAuthSession(setCurrentUser))
+    await asentar()
+    expect(setCurrentUser).toHaveBeenCalledWith(SESION)
+  })
+
+  it('una cuenta creada con correo que entra con Google no se queda fuera en silencio', async () => {
+    // app_metadata.provider sigue siendo 'email', pero el token es de OAuth.
+    m.getSession.mockResolvedValue(tokenDe('email', 'oauth'))
+    m.aal.mockResolvedValue(AAL1_DEBE_TOTP)
     const setCurrentUser = vi.fn()
     renderHook(() => useOAuthSession(setCurrentUser))
     await asentar()
