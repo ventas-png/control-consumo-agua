@@ -29,6 +29,7 @@ export interface AppRoutesCtx {
   canChangeStatus: (moduleKey: string) => boolean
   canApprove: (moduleKey: string) => boolean
   canDelete: (moduleKey: string) => boolean
+  canCorregirLecturas: boolean
   agua: AguaData
   /**
    * `agua` acotado a los proyectos que operan en Manejo Agua (módulos por
@@ -146,7 +147,7 @@ export const APP_ROUTES: AppRouteDef[] = [
   },
   {
     path: '/historial', sectionName: 'historial', module: 'tabla',
-    render: ({ currentUser, aguaModulo: agua, canCreate, canEdit, canChangeStatus, canDelete }) => (
+    render: ({ currentUser, aguaModulo: agua, canCreate, canEdit, canChangeStatus, canDelete, canCorregirLecturas }) => (
       <HistorialSection
         registros={agua.registros}
         clientes={agua.clientes}
@@ -157,6 +158,8 @@ export const APP_ROUTES: AppRouteDef[] = [
         moneda={agua.moneda}
         onEstadoUpdated={agua.updateRegistroEstado}
         onRegistroDeleted={agua.deleteRegistro}
+        onRegistroCorregido={agua.reemplazarRegistro}
+        canCorregir={canCorregirLecturas}
         canEdit={canEdit('tabla')}
         canChangeStatus={canChangeStatus('tabla')}
         canDelete={canDelete('tabla')}

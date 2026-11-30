@@ -151,3 +151,25 @@ describe('atajos de condominios en el sidebar', () => {
     expect(api(session('operator', ['agua.cobros.view'])).canViewModule('condominios')).toBe(false)
   })
 })
+
+describe('canCorregirLecturas (permiso suelto agua.tabla.correct)', () => {
+  it('dueño, admin y super admin siempre pueden', () => {
+    for (const role of ['super_admin', 'company_owner', 'admin'] as UserRole[]) {
+      expect(api(session(role)).canCorregirLecturas, role).toBe(true)
+    }
+  })
+
+  it('el cliente (residente) nunca, aunque su rol sea exento', () => {
+    expect(api(session('cliente')).canCorregirLecturas).toBe(false)
+  })
+
+  it('el personal lo necesita junto con ver el Historial', () => {
+    expect(api(session('operator', ['agua.tabla.view', 'agua.tabla.edit', 'agua.tabla.approve'])).canCorregirLecturas).toBe(false)
+    expect(api(session('operator', ['agua.tabla.correct'])).canCorregirLecturas).toBe(false)
+    expect(api(session('operator', ['agua.tabla.view', 'agua.tabla.correct'])).canCorregirLecturas).toBe(true)
+  })
+
+  it('sin sesión no puede', () => {
+    expect(api(null).canCorregirLecturas).toBe(false)
+  })
+})

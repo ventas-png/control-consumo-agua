@@ -29,7 +29,7 @@ import {
 } from '../../domain/empresa/roles'
 import type { PermissionDef, RoleDef } from '../../types'
 import { CONDOMINIOS_SECTION_GROUPS, type SectionGroup } from '../../lib/condominiosRoles'
-import { AGUA_MODULE_GROUPS } from '../../lib/aguaPermissions'
+import { gruposAguaDisponibles } from '../../lib/aguaPermissions'
 import { gruposRentasDisponibles } from '../../lib/rentasPermissions'
 import { gruposPlataformaDisponibles } from '../../lib/platformPermissions'
 import { condominiosTabPermission, isExemptPlatformRole } from '../../lib/permissions'
@@ -244,7 +244,8 @@ export function RolPermisosModal({
 
   const matrixSections: MatrixSectionBlock[] = [
     ...(showCondominios ? [{ label: 'Condominios', groups: CONDOMINIOS_KEY_GROUPS }] : []),
-    ...(showAgua ? [{ label: 'Agua', groups: AGUA_MODULE_GROUPS }] : []),
+    // «Corregir lecturas» sólo si el catálogo cargado ya lo tiene (lo siembra una migración)
+    ...(showAgua ? [{ label: 'Agua', groups: gruposAguaDisponibles(permLabels) }] : []),
     ...(servicioRentas === true && gruposRentasDisponibles(permLabels).length > 0
       ? [{ label: 'Rentas', groups: gruposRentasDisponibles(permLabels) }] : []),
     // «Compras y pagos» solo muestra las llaves que el catálogo cargado ya tiene (la migración que las siembra puede no haberse aplicado)

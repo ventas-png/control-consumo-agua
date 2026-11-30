@@ -99,6 +99,11 @@ export function useAguaData(currentUser: UserSession | null) {
   const deleteRegistro = useCallback((id: string) => {
     dataQueryClient.setQueryData<Registro[]>(aguaKeys.registros(dataCompanyId), (old = []) => old.filter(r => r.id !== id))
   }, [dataQueryClient, dataCompanyId])
+  // Tras corregir una lectura el servidor devuelve la fila recalculada (y la
+  // siguiente del contador, si la movió): se superponen sobre lo que ya había.
+  const reemplazarRegistro = useCallback((registro: Partial<Registro> & { id: string }) => {
+    dataQueryClient.setQueryData<Registro[]>(aguaKeys.registros(dataCompanyId), (old = []) => old.map(r => (r.id === registro.id ? { ...r, ...registro } : r)))
+  }, [dataQueryClient, dataCompanyId])
   // ── Alcance por proyecto de TODO el módulo ────────────────────────────────
   // Las colecciones de arriba se piden por EMPRESA, así que un usuario asignado
   // a un proyecto veía los medidores, unidades, lecturas, tarifas y clientes de
@@ -215,7 +220,7 @@ export function useAguaData(currentUser: UserSession | null) {
     proyectos, moneda, maxUnidadesPorTipo, projectScope,
     contadores, addContador, updateContador, deleteContador,
     unidades, addUnidad, updateUnidad, deleteUnidad,
-    registros, addRegistro, updateRegistroEstado, deleteRegistro,
+    registros, addRegistro, updateRegistroEstado, deleteRegistro, reemplazarRegistro,
     rutas, addRuta, updateRuta, deleteRuta,
     tarifas, addTarifa, updateTarifa, deleteTarifa,
     fuentesAgua, setFuentesAgua,
