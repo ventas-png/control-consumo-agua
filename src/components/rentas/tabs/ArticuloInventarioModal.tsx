@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ArticuloInventarioRenta, CategoriaInventarioRenta, EstadoArticuloRenta, PropiedadRenta } from '../../../types'
+import type { ArticuloInventarioRenta, CategoriaInventarioRenta, EstadoArticuloRenta, PropiedadRenta, Proyecto } from '../../../types'
 import {
   CATEGORIA_INVENTARIO_LABEL, CATEGORIAS_INVENTARIO, ESTADO_ARTICULO_LABEL, ESTADOS_ARTICULO,
   MAX_FOTOS_ARTICULO, fotosPorBorrar, mensajeErrorRentas, numeroONulo,
@@ -11,11 +11,14 @@ import { EditModal } from '../../shared/EditModal'
 import { Button } from '../../shared/Button'
 import { MultiImageUploader } from '../../shared/ImageUploader'
 import { campo, etiqueta, rejilla, tenue } from '../ui'
+import { OpcionesPropiedad } from '../OpcionesPropiedad'
 
 interface Props {
   /** null = alta. */
   articulo: ArticuloInventarioRenta | null
   propiedades: PropiedadRenta[]
+  /** Para agrupar el selector de propiedad por condominio. */
+  proyectos?: Pick<Proyecto, 'id' | 'nombre'>[]
   /** Propiedad con la que abre un alta (la del filtro de la pestaña, o ''). */
   propiedadInicial: string
   companyId: string
@@ -52,7 +55,7 @@ function siguienteDe(f: Form, hoy: string): Form {
   return { ...formDe(null, f.propiedad_id, hoy), categoria: f.categoria, ambiente: f.ambiente, fecha_revision: f.fecha_revision }
 }
 
-export function ArticuloInventarioModal({ articulo, propiedades, propiedadInicial, companyId, moneda, hoy, onClose }: Props) {
+export function ArticuloInventarioModal({ articulo, propiedades, proyectos, propiedadInicial, companyId, moneda, hoy, onClose }: Props) {
   const esAlta = articulo === null
   const [form, setForm] = useState<Form>(() => formDe(articulo, propiedadInicial, hoy))
   /** Artículos dados de alta con «Guardar y agregar otro» desde que se abrió. */
@@ -185,7 +188,7 @@ export function ArticuloInventarioModal({ articulo, propiedades, propiedadInicia
           <select id="ri-propiedad" value={form.propiedad_id} onChange={e => set('propiedad_id', e.target.value)} style={campo}
             disabled={form.fotos.length > 0 || subiendo > 0} aria-describedby={form.fotos.length > 0 ? 'ri-propiedad-fija' : undefined}>
             <option value="">Elige una propiedad…</option>
-            {propiedades.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            <OpcionesPropiedad propiedades={propiedades} proyectos={proyectos ?? []} />
           </select>
           {form.fotos.length > 0 && (
             <div id="ri-propiedad-fija" style={{ ...tenue, marginTop: 4 }}>

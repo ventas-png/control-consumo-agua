@@ -134,8 +134,11 @@ describe('nueva reserva', () => {
 
   it('sólo ofrece propiedades de corto plazo y avisa que la enlazada se guarda en STR', () => {
     const dialogo = abrir()
-    const opciones = within(within(dialogo).getByLabelText('Propiedad *')).getAllByRole('option').map(o => o.textContent)
-    expect(opciones).toEqual(['Elige una propiedad…', 'Casa Lago', 'Apto 2A — 21B+'])
+    const select = within(dialogo).getByLabelText('Propiedad *')
+    const opciones = within(select).getAllByRole('option').map(o => o.textContent)
+    expect(opciones).toEqual(['Elige una propiedad…', 'Apto 2A', 'Casa Lago'])
+    // Cada propiedad bajo el encabezado de su condominio (o de las independientes).
+    expect([...select.querySelectorAll('optgroup')].map(g => [g.label, g.textContent])).toEqual([['🏢 21B+', 'Apto 2A'], ['🏠 Independientes', 'Casa Lago']])
     fireEvent.change(within(dialogo).getByLabelText('Propiedad *'), { target: { value: 'enl' } })
     expect(within(dialogo).getByText('Se guarda en la pestaña STR de su condominio.')).toBeTruthy()
   })

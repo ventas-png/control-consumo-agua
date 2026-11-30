@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { ArticuloInventarioRenta, EstadoArticuloRenta, PropiedadRenta } from '../../../types'
+import type { ArticuloInventarioRenta, EstadoArticuloRenta, PropiedadRenta, Proyecto } from '../../../types'
 import {
   CATEGORIA_INVENTARIO_LABEL, ESTADO_ARTICULO_LABEL, ESTADOS_ARTICULO, mensajeErrorRentas, resumenInventario,
 } from '../../../domain/rentas/logica'
@@ -16,9 +16,12 @@ import { StatusBadge } from '../../shared/StatusBadge'
 import type { PermisosModulo } from '../RentasSection'
 import { TONO_ARTICULO, accionesFila, barraFiltros, campo, encabezadoTab, fila, rejillaTiles, td, tenue, th, thead } from '../ui'
 import { ArticuloInventarioModal } from './ArticuloInventarioModal'
+import { OpcionesPropiedad } from '../OpcionesPropiedad'
 
 interface Props {
   propiedades: PropiedadRenta[]
+  /** Para agrupar el selector de propiedad por condominio. */
+  proyectos?: Pick<Proyecto, 'id' | 'nombre'>[]
   inventario: ArticuloInventarioRenta[]
   companyId: string
   moneda: string
@@ -28,7 +31,7 @@ interface Props {
 
 type Filtro = 'todos' | EstadoArticuloRenta
 
-export default function InventarioTab({ propiedades, inventario, companyId, moneda, hoy, permisos }: Props) {
+export default function InventarioTab({ propiedades, proyectos = [], inventario, companyId, moneda, hoy, permisos }: Props) {
   const [propiedadId, setPropiedadId] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [buscar, setBuscar] = useState('')
@@ -87,7 +90,7 @@ export default function InventarioTab({ propiedades, inventario, companyId, mone
           <div style={barraFiltros}>
             <select value={propiedadId} onChange={e => setPropiedadId(e.target.value)} aria-label="Propiedad" style={{ ...campo, maxWidth: '300px' }}>
               <option value="">Todas las propiedades</option>
-              {propiedades.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              <OpcionesPropiedad propiedades={propiedades} proyectos={proyectos} />
             </select>
             <input type="search" value={buscar} onChange={e => setBuscar(e.target.value)} aria-label="Buscar artículo"
               placeholder="Buscar artículo, ambiente o serie" style={{ ...campo, maxWidth: '280px' }} />
@@ -180,7 +183,7 @@ export default function InventarioTab({ propiedades, inventario, companyId, mone
       {editando && (
         <ArticuloInventarioModal
           articulo={editando === 'nuevo' ? null : editando}
-          propiedades={propiedades} propiedadInicial={propiedadId}
+          propiedades={propiedades} proyectos={proyectos} propiedadInicial={propiedadId}
           companyId={companyId} moneda={moneda} hoy={hoy}
           onClose={() => setEditando(null)} />
       )}

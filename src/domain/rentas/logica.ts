@@ -301,3 +301,38 @@ export function numeroONulo(v: string): number | null | undefined {
   const n = Number(t)
   return Number.isFinite(n) && n >= 0 ? n : undefined
 }
+
+/** Un grupo del selector de propiedad: un condominio, o las independientes. */
+export interface GrupoPropiedades {
+  /** null = propiedades independientes (sin proyecto). */
+  projectId: string | null
+  etiqueta: string
+  propiedades: PropiedadRenta[]
+}
+
+const porNombre = new Intl.Collator('es', { numeric: true, sensitivity: 'base', ignorePunctuation: true })
+
+/**
+ * Propiedades agrupadas por el condominio al que pertenecen, para que en un
+ * selector se distinga el «Apto 1A» de un edificio del de otro. Grupos por
+ * nombre de proyecto y, al final, las independientes; dentro de cada grupo,
+ * por nombre con orden natural (Apto 2 antes que Apto 10) y sin
+ * contar la puntuación («Apto. 2A» antes que «Apto 5B»).
+ */
+export function gruposDePropiedades(
+  propiedades: readonly PropiedadRenta[], nombreProyecto: ReadonlyMap<string, string>,
+): GrupoPropiedades[] {
+  const grupos = new Map<string | null, GrupoPropiedades>()
+  for (const p of propiedades) {
+    const clave = p.project_id ?? null
+    let g = grupos.get(clave)
+    if (!g) {
+      g = { projectId: clave, etiqueta: clave === null ? 'Independientes' : nombreProyecto.get(clave) ?? 'Condominio', propiedades: [] }
+      grupos.set(clave, g)
+    }
+    g.propiedades.push(p)
+  }
+  for (const g of grupos.values()) g.propiedades.sort((a, b) => porNombre.compare(a.nombre, b.nombre))
+  return [...grupos.values()].sort((a, b) =>
+    a.projectId === null ? 1 : b.projectId === null ? -1 : porNombre.compare(a.etiqueta, b.etiqueta))
+}
