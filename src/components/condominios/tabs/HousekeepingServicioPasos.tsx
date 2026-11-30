@@ -355,7 +355,7 @@ export function HousekeepingServicioPasos({ servicio, projectId, tipoLabel, esta
   return (
     <ModalPortal>
       <div role="dialog" aria-modal="true" aria-label="Servicio de housekeeping" onClick={() => void cerrar()}
-        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: 16 }}>
+        className="at-bajo-barra-estado" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: 16 }}>
         <div onClick={e => e.stopPropagation()}
           style={{ background: 'var(--at-surface)', borderRadius: 12, padding: 20, width: '100%', maxWidth: 760, margin: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>

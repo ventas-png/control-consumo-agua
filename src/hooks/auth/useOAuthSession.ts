@@ -124,26 +124,34 @@ export function useOAuthSession(setCurrentUser: (s: UserSession) => void) {
     // If browser is online, clear any stale offline flag from a previous disconnection
     if (navigator.onLine) localStorage.removeItem('offline_mode')
     const offline = !navigator.onLine || localStorage.getItem('offline_mode') === 'true'
+    // Check for active Supabase session (e.g. after a Google/Apple OAuth redirect)
+    const restaurar = () => {
+      // Timeout prevents infinite "Cargando..." if Supabase is unreachable
+      const timeoutId = setTimeout(() => setLoading(false), 8000)
+
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        clearTimeout(timeoutId)
+        if (session?.user) {
+          await applyOAuthSession(session.user, session.expires_at, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError)
+        }
+        setLoading(false)
+      }).catch(() => {
+        clearTimeout(timeoutId)
+        setLoading(false)
+      })
+    }
+
     if (offline) {
       // In offline mode, rely on sessionStorage only (no localStorage session)
       setLoading(false)
-      return
+      // App nativa o web instalada abierta sin señal: el token sigue guardado,
+      // pero la sesión de la app (sessionStorage) no. Al volver la conexión se
+      // reconstruye, en vez de dejar al usuario en el login hasta que reabra.
+      window.addEventListener('online', restaurar, { once: true })
+      return () => window.removeEventListener('online', restaurar)
     }
 
-    // Check for active Supabase session (e.g. after a Google/Apple OAuth redirect)
-    // Timeout prevents infinite "Cargando..." if Supabase is unreachable
-    const timeoutId = setTimeout(() => setLoading(false), 8000)
-
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      clearTimeout(timeoutId)
-      if (session?.user) {
-        await applyOAuthSession(session.user, session.expires_at, setCurrentUser, setNeedsOnboarding, setPendingOAuthUser, () => setLoading(false), setOauthError)
-      }
-      setLoading(false)
-    }).catch(() => {
-      clearTimeout(timeoutId)
-      setLoading(false)
-    })
+    restaurar()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

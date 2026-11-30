@@ -25,7 +25,7 @@ import {
   type ViaInstalacion,
 } from '../../lib/pwaInstall'
 import { readConsent } from '../../lib/cookieConsent'
-import { onCookieConsentSaved } from '../../lib/cookieConsentChannel'
+import { onCookieConsentSaved, onOpenCookieSettings } from '../../lib/cookieConsentChannel'
 import './instalar-app.css'
 
 type Lang = 'es' | 'en'
@@ -145,7 +145,9 @@ function Pasos({ via, t }: { via: Exclude<ViaInstalacion, 'boton' | null>; t: Te
           </li>
         ))}
       </ol>
-      {via === 'ios-otro' && <p className="instalar-nota">{t.notaIosOtro}</p>}
+      {/* También con 'ios-safari': los navegadores embebidos que no reconocemos
+          (WhatsApp, Telegram, Gmail…) se presentan como Safari y no tienen la opción. */}
+      {via !== 'manual' && <p className="instalar-nota">{t.notaIosOtro}</p>}
     </>
   )
 }
@@ -218,6 +220,9 @@ export function InstalarAppAviso() {
   }, [])
 
   useEffect(() => onCookieConsentSaved(() => setCookiesDecididas(true)), [])
+  // «Configurar cookies» reabre el banner en el mismo sitio: el aviso se aparta
+  // hasta que se guarde la elección (el banner solo se cierra guardando).
+  useEffect(() => onOpenCookieSettings(() => setCookiesDecididas(false)), [])
 
   useEffect(
     () =>
@@ -229,12 +234,16 @@ export function InstalarAppAviso() {
     [],
   )
 
-  const saleSolito = saleSolo(via) && listo && !cerrado && cookiesDecididas && esTactil()
-  if (!via || !(pedido || saleSolito)) return null
+  const saleSolito = saleSolo(via) && listo && !cerrado && esTactil()
+  if (!via || !cookiesDecididas || !(pedido || saleSolito)) return null
   const t = COPY[lang]
+  // Con el botón «Instalar» no hay pasos que mostrar, aunque se haya pedido verlos.
+  const pasosVisibles = verPasos && via !== 'boton'
 
-  const cerrar = () => {
-    descartarAviso()
+  // Solo se recuerda (30 días) cuando el usuario rechaza el aviso que salió
+  // solo; si lo abrió él con «Instalar la app», cerrarlo no cuenta como rechazo.
+  const cerrar = (recordar = !pedido) => {
+    if (recordar) descartarAviso()
     setCerrado(true)
     setPedido(false)
   }
@@ -244,14 +253,15 @@ export function InstalarAppAviso() {
     const resultado = await pedirInstalacion()
     setInstalando(false)
     // Dijo que no en el diálogo del navegador: no insistir en 30 días. Si aceptó,
-    // la vía pasa a null y el aviso desaparece solo.
-    if (resultado !== 'aceptada') cerrar()
+    // la vía pasa a null y el aviso desaparece solo. Si el diálogo no llegó a
+    // abrirse ('no-disponible') no rechazó nada: se cierra sin recordarlo.
+    if (resultado !== 'aceptada') cerrar(resultado === 'rechazada')
   }
 
   return (
     <div className="instalar-root">
       <section className="instalar-card" aria-label={t.region}>
-        <button type="button" className="instalar-cerrar" onClick={cerrar} aria-label={t.cerrar}>
+        <button type="button" className="instalar-cerrar" onClick={() => cerrar()} aria-label={t.cerrar}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
           </svg>
@@ -263,10 +273,10 @@ export function InstalarAppAviso() {
             <p className="instalar-texto">{via === 'boton' ? t.cuerpo : t.cuerpoPasos}</p>
           </div>
         </div>
-        {via !== 'boton' && verPasos && <Pasos via={via} t={t} />}
+        {via !== 'boton' && pasosVisibles && <Pasos via={via} t={t} />}
         <div className="instalar-acciones">
-          <button type="button" className="instalar-btn instalar-btn-secundario" onClick={cerrar}>
-            {verPasos ? t.entendido : t.ahoraNo}
+          <button type="button" className="instalar-btn instalar-btn-secundario" onClick={() => cerrar()}>
+            {pasosVisibles ? t.entendido : t.ahoraNo}
           </button>
           {via === 'boton' ? (
             <button type="button" className="instalar-btn instalar-btn-primario" onClick={() => void instalar()} disabled={instalando}>

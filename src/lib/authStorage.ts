@@ -34,7 +34,39 @@ export function sesionPersistente(): boolean {
   return isNative() || estaInstalada()
 }
 
-/** Almacén (síncrono) para la sesión de Supabase. Se decide una vez, al arrancar. */
+/** Almacén (síncrono) que corresponde ahora mismo: persistente o de pestaña. */
 export function almacenDeSesion(): Storage {
   return sesionPersistente() ? window.localStorage : window.sessionStorage
+}
+
+/**
+ * Lo que se le pasa a supabase-js. Decide el almacén en CADA operación, no una
+ * vez al arrancar, por dos casos en que la pestaña y la app instalada se cruzan
+ * (en Android y en Chrome/Edge de escritorio comparten localStorage):
+ *
+ *   - Al instalar en escritorio, Chrome mueve la pestaña a la ventana de la app
+ *     SIN recargar. La sesión que estaba en sessionStorage se pasa a
+ *     localStorage en la siguiente lectura; si no, moriría al cerrar la ventana.
+ *   - «Cerrar sesión» borra el token de los DOS almacenes: desde una pestaña
+ *     también se lleva el que dejó la app instalada (o una ya desinstalada).
+ */
+export const almacenDeSesionSupabase: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+  getItem(clave) {
+    if (!sesionPersistente()) return window.sessionStorage.getItem(clave)
+    const guardado = window.localStorage.getItem(clave)
+    if (guardado !== null) return guardado
+    const dePestana = window.sessionStorage.getItem(clave)
+    if (dePestana !== null) {
+      window.localStorage.setItem(clave, dePestana)
+      window.sessionStorage.removeItem(clave)
+    }
+    return dePestana
+  },
+  setItem(clave, valor) {
+    almacenDeSesion().setItem(clave, valor)
+  },
+  removeItem(clave) {
+    window.localStorage.removeItem(clave)
+    window.sessionStorage.removeItem(clave)
+  },
 }
