@@ -31,6 +31,7 @@ import { DesgloseCampos } from '../finanzas/DesgloseCampos'
 import { ImportarReservasModal } from '../finanzas/ImportarReservasModal'
 import { SelectMoneda } from '../finanzas/SelectMoneda'
 import { TONO_RESERVA, accionesFila, barraFiltros, campo, encabezadoTab, etiqueta, fila, rejilla, td, tenue, th, thead } from '../ui'
+import { OpcionesPropiedad } from '../OpcionesPropiedad'
 
 interface Props {
   propiedades: PropiedadRenta[]
@@ -271,7 +272,7 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
         <select value={propiedadFiltro} onChange={e => setPropiedadFiltro(e.target.value)} aria-label="Filtrar por propiedad"
           style={{ ...campo, maxWidth: '280px' }}>
           <option value="">Todas las propiedades</option>
-          {deCortoPlazo.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          <OpcionesPropiedad propiedades={deCortoPlazo} proyectos={proyectos} />
         </select>
       </div>
 
@@ -385,9 +386,7 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
               <select id="rr-propiedad" value={form.propiedad_id} onChange={e => cambiarPropiedad(e.target.value)} style={campo}
                 disabled={editando !== 'nueva'}>
                 <option value="">Elige una propiedad…</option>
-                {deCortoPlazo.filter(p => p.estado !== 'inactiva' || p.id === form.propiedad_id).map(p => (
-                  <option key={p.id} value={p.id}>{p.nombre}{p.project_id ? ` — ${nombreProyecto.get(p.project_id) ?? 'Condominio'}` : ''}</option>
-                ))}
+                <OpcionesPropiedad propiedades={deCortoPlazo.filter(p => p.estado !== 'inactiva' || p.id === form.propiedad_id)} proyectos={proyectos} />
               </select>
               {propiedadForm?.unidad_id && (
                 <p style={{ ...tenue, margin: '0.35rem 0 0' }}>Se guarda en la pestaña STR de su condominio.</p>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { ContratoRenta, EstadoContratoRenta, PropiedadRenta } from '../../../types'
+import type { ContratoRenta, EstadoContratoRenta, PropiedadRenta, Proyecto } from '../../../types'
 import {
   DIAS_AVISO_VENCIMIENTO, ESTADO_CONTRATO_LABEL, ESTADOS_CONTRATO, TIPO_RENTA_LABEL,
   diasParaVencer, mensajeErrorRentas, numeroONulo,
@@ -16,9 +16,12 @@ import type { PermisosModulo } from '../RentasSection'
 import { MONEDA_DEFECTO } from '../../../domain/rentas/finanzas'
 import { SelectMoneda } from '../finanzas/SelectMoneda'
 import { TONO_CONTRATO, accionesFila, barraFiltros, campo, encabezadoTab, etiqueta, fila, rejilla, td, tenue, th, thead } from '../ui'
+import { OpcionesPropiedad } from '../OpcionesPropiedad'
 
 interface Props {
   propiedades: PropiedadRenta[]
+  /** Para agrupar el selector de propiedad por condominio. */
+  proyectos?: Pick<Proyecto, 'id' | 'nombre'>[]
   contratos: ContratoRenta[]
   companyId: string
   hoy: string
@@ -50,7 +53,7 @@ function formDe(c: ContratoRenta | undefined, hoy: string): Form {
 
 type Filtro = 'todos' | EstadoContratoRenta
 
-export default function ContratosTab({ propiedades, contratos, companyId, hoy, permisos }: Props) {
+export default function ContratosTab({ propiedades, proyectos = [], contratos, companyId, hoy, permisos }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('vigente')
   const [editando, setEditando] = useState<ContratoRenta | 'nuevo' | null>(null)
   const [form, setForm] = useState<Form>(formDe(undefined, hoy))
@@ -247,11 +250,11 @@ export default function ContratosTab({ propiedades, contratos, companyId, hoy, p
               <select id="rc-propiedad" value={form.propiedad_id} onChange={e => elegirPropiedad(e.target.value)} style={campo}
                 disabled={editando !== 'nuevo'}>
                 <option value="">Elige una propiedad…</option>
-                {rentables.map(p => (
+                <OpcionesPropiedad propiedades={rentables} proyectos={proyectos} opcion={p => (
                   <option key={p.id} value={p.id} disabled={editando === 'nuevo' && conVigente.has(p.id)}>
                     {p.nombre}{editando === 'nuevo' && conVigente.has(p.id) ? ' — ya tiene contrato vigente' : ''}
                   </option>
-                ))}
+                )} />
               </select>
             </div>
             <div style={rejilla(200)}>

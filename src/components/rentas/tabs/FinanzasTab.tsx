@@ -21,6 +21,7 @@ import { SelectMoneda } from '../finanzas/SelectMoneda'
 import { Tendencia } from '../finanzas/Tendencia'
 import { FilterChips } from '../../shared/FilterChips'
 import { barraFiltros, campo, encabezadoTab, fila, rejillaTiles, td, tenue, th, thead } from '../ui'
+import { OpcionesPropiedad } from '../OpcionesPropiedad'
 
 interface Props {
   propiedades: PropiedadRenta[]
@@ -124,7 +125,14 @@ export default function FinanzasTab({
   return (
     <div>
       <div style={encabezadoTab}>
-        <h2 style={{ margin: 0 }}>{propiedad ? propiedad.nombre : 'Finanzas de la cartera'}</h2>
+        <div>
+          <h2 style={{ margin: 0 }}>{propiedad ? propiedad.nombre : 'Finanzas de la cartera'}</h2>
+          {propiedad && (
+            <div style={{ ...tenue, fontSize: '13px', marginTop: '0.2rem' }}>
+              {propiedad.project_id ? `🏢 ${nombreProyecto.get(propiedad.project_id) ?? 'Condominio'}` : '🏠 Propiedad independiente'}
+            </div>
+          )}
+        </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {propiedad && permisosReservas.crear && propiedad.tipo_renta === 'corto_plazo' && (
             <Button variant="secondary" onClick={() => setModal('importar')}>Importar reservas</Button>
@@ -154,7 +162,7 @@ export default function FinanzasTab({
         </div>
         <select value={propiedadId} onChange={e => setPropiedadId(e.target.value)} aria-label="Propiedad" style={{ ...campo, maxWidth: '320px' }}>
           <option value="">Toda la cartera</option>
-          {propiedades.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          <OpcionesPropiedad propiedades={propiedades} proyectos={proyectos} />
         </select>
         <SelectMoneda id="rf-moneda" ariaLabel="Moneda de los montos" value={moneda} onChange={setMoneda} extra={monedasUsadas} />
         <span style={{ ...tenue, fontSize: '13px' }}>{vista === 'tendencia' ? `hasta ${nombreMes(mes)}` : nombreMes(mes)}</span>
