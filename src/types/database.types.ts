@@ -23565,6 +23565,7 @@ export type Database = {
           timezone: string
           updated_at: string
           user_id: string
+          uso_secciones: Json
         }
         Insert: {
           created_at?: string
@@ -23573,6 +23574,7 @@ export type Database = {
           timezone?: string
           updated_at?: string
           user_id: string
+          uso_secciones?: Json
         }
         Update: {
           created_at?: string
@@ -23581,6 +23583,7 @@ export type Database = {
           timezone?: string
           updated_at?: string
           user_id?: string
+          uso_secciones?: Json
         }
         Relationships: []
       }

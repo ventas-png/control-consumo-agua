@@ -377,13 +377,12 @@ export const APP_ROUTES: AppRouteDef[] = [
   // asignado" es propio de estas rutas, por eso va dentro del render.
   {
     path: '/condominios/panel',
-    render: ({ currentUser, agua, proyectosCondominios, navigateSection, condominiosSinProyecto }) => (
+    render: ({ currentUser, agua, proyectosCondominios, condominiosSinProyecto }) => (
       condominiosSinProyecto ? <SinProyectoAsignado /> : (
         <CondominiosDashboard
           currentUser={currentUser}
           proyectos={proyectosCondominios}
           unidades={agua.unidades}
-          onNavigateSection={navigateSection}
         />
       )
     ),
