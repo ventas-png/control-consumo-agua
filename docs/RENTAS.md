@@ -219,7 +219,7 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
   La carga masiva de STR acepta la columna opcional `huesped_pais` (migración `20261231000800_str_importar_pais`): la
   pantalla convierte el nombre o alias al código y el servidor rechaza la fila si no queda un código de dos letras.
 
-## Cancelaciones (migración `20261231000900_rentas_cancelacion`)
+## Cancelaciones (migración `20261231001100_rentas_cancelacion`)
 
 - Al pasar una reserva a «Cancelada» (desde su fila o desde el formulario) se pide qué pasó con el dinero:
   **se cobró penalización** (cuánto queda a favor), **devolución parcial** (cuánto se devolvió; lo que queda a favor es
@@ -232,7 +232,7 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
   no suma nada y se avisa en su fila.
 - La pestaña STR de Condominios todavía cancela sin preguntar por el dinero; se puede registrar después desde Rentas.
 
-## Horario de la propiedad (migración `20261231001100_rentas_propiedades_horario`)
+## Horario de la propiedad (migración `20261231001200_rentas_propiedades_horario`)
 
 - Las propiedades de corto plazo tienen «Hora de check-in» y «Hora de check-out» (`rentas_propiedades.hora_check_in /
   hora_check_out`), elegidas con el mismo selector de horas que la reserva.

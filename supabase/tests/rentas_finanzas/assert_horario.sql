@@ -1,4 +1,4 @@
--- Invariantes de 20261231001100_rentas_propiedades_horario, sobre el estado que deja assert.sql.
+-- Invariantes de 20261231001200_rentas_propiedades_horario, sobre el estado que deja assert.sql.
 \set ON_ERROR_STOP on
 \i ../housekeeping_evidencias/lib.sql
 DO $$

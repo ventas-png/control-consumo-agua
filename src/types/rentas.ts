@@ -29,7 +29,7 @@ export interface PropiedadRenta {
   /** Por noche en corto plazo; por mes en el resto. */
   tarifa_base: number | null
   comision_pct: number | null
-  /** Horario de la propiedad, `HH:MM[:SS]` (20261231001100): se preselecciona en una reserva nueva. */
+  /** Horario de la propiedad, `HH:MM[:SS]` (20261231001200): se preselecciona en una reserva nueva. */
   hora_check_in?: string | null
   hora_check_out?: string | null
   notas: string | null
@@ -200,7 +200,7 @@ export interface LiquidacionRenta {
   importes: ImportesRenta
   /** Moneda de la reserva (ISO 4217, mayúsculas): aplica al total y a todo el desglose. */
   moneda: string
-  /** Qué pasó con el dinero si la reserva se canceló (20261231000900); null = no registrado. */
+  /** Qué pasó con el dinero si la reserva se canceló (20261231001100); null = no registrado. */
   cancelacion_tipo?: TipoCancelacionRenta | null
   /** Lo que queda a favor del anfitrión: el ingreso por cancelación. */
   cancelacion_ingreso?: number | null

@@ -148,8 +148,8 @@ psql -q -v ON_ERROR_STOP=1 -d rent -c "DELETE FROM public.rentas_reservas WHERE 
 aplicar rent "$PAIS"
 rm -f "$MUTP"
 
-echo "── 3e · resultado de una cancelación (20261231000900), DOS veces ──"
-CANCELA="$MIGS/20261231000900_rentas_cancelacion.sql"
+echo "── 3e · resultado de una cancelación (20261231001100), DOS veces ──"
+CANCELA="$MIGS/20261231001100_rentas_cancelacion.sql"
 aplicar rent "$CANCELA"
 H1=$(huella rent)
 aplicar rent "$CANCELA"
@@ -175,8 +175,8 @@ psql -q -v ON_ERROR_STOP=1 -d rent -c "UPDATE public.rentas_liquidaciones SET ca
 aplicar rent "$CANCELA"
 rm -f "$MUTC"
 
-echo "── 3f · horario de entrada y salida de la propiedad (20261231001100), DOS veces ──"
-HORARIO="$MIGS/20261231001100_rentas_propiedades_horario.sql"
+echo "── 3f · horario de entrada y salida de la propiedad (20261231001200), DOS veces ──"
+HORARIO="$MIGS/20261231001200_rentas_propiedades_horario.sql"
 aplicar rent "$HORARIO"
 H1=$(huella rent)
 aplicar rent "$HORARIO"
