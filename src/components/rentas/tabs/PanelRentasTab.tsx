@@ -128,7 +128,7 @@ export default function PanelRentasTab({
               hint={`${mesCartera.nochesOcupadas} de ${mesCartera.dias} noches · ${mesCartera.estadias} estadías`} />
             <StatTile label="Acreditado" value={formatCurrency(mesCartera.acreditado, MONEDA_DEFECTO)} icon="💵" hint="Recibido por reservas y contratos" />
             <StatTile label="Comisión de administración" value={formatCurrency(mesCartera.comision, MONEDA_DEFECTO)} icon="🏢" hint="Sobre lo acreditado, según cada propiedad" />
-            <StatTile label="A pagar a propietarios" value={formatCurrency(mesCartera.pagoPropietario, MONEDA_DEFECTO)} icon="🤝"
+            <StatTile label="Acreditación a recibir en cuenta" value={formatCurrency(mesCartera.pagoPropietario, MONEDA_DEFECTO)} icon="🤝"
               hint={`Tras ${formatCurrency(mesCartera.gastosPropietario, MONEDA_DEFECTO)} en gastos a su cargo`} />
           </div>
         </section>
