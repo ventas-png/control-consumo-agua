@@ -175,6 +175,16 @@ psql -q -v ON_ERROR_STOP=1 -d rent -c "UPDATE public.rentas_liquidaciones SET ca
 aplicar rent "$CANCELA"
 rm -f "$MUTC"
 
+echo "── 3f · horario de entrada y salida de la propiedad (20261231001000), DOS veces ──"
+HORARIO="$MIGS/20261231001000_rentas_propiedades_horario.sql"
+aplicar rent "$HORARIO"
+H1=$(huella rent)
+aplicar rent "$HORARIO"
+H2=$(huella rent)
+[ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración de horario cambió el catálogo"; exit 1; }
+SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_horario.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
+echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
+
 echo "── 4/4 · mutantes: sin cada compuerta, la suite debe fallar ────────────"
 mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo
   grep -qF -- "$3" "$NUESTRA" || { echo "❌ el mutante «$2» no encuentra su línea en la migración: $3"; exit 1; }

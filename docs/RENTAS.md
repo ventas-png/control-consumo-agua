@@ -232,3 +232,12 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
   no suma nada y se avisa en su fila.
 - La pestaña STR de Condominios todavía cancela sin preguntar por el dinero; se puede registrar después desde Rentas.
 
+## Horario de la propiedad (migración `20261231001000_rentas_propiedades_horario`)
+
+- Las propiedades de corto plazo tienen «Hora de check-in» y «Hora de check-out» (`rentas_propiedades.hora_check_in /
+  hora_check_out`), elegidas con el mismo selector de horas que la reserva.
+- Al registrar una reserva nueva se preseleccionan como hora estimada de llegada y de salida. Si se cambia de propiedad,
+  se sigue el horario de la nueva salvo en la hora que el operario ya cambió. Editar una reserva no toca sus horas.
+- En una reserva nueva el «Desglose de cobro» aparece abierto.
+- La pestaña STR de Condominios todavía no usa este horario.
+

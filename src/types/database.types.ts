@@ -19989,6 +19989,8 @@ export type Database = {
           created_at: string
           direccion: string | null
           estado: string
+          hora_check_in: string | null
+          hora_check_out: string | null
           habitaciones: number | null
           id: string
           nombre: string
@@ -20015,6 +20017,8 @@ export type Database = {
           created_at?: string
           direccion?: string | null
           estado?: string
+          hora_check_in?: string | null
+          hora_check_out?: string | null
           habitaciones?: number | null
           id?: string
           nombre: string
@@ -20041,6 +20045,8 @@ export type Database = {
           created_at?: string
           direccion?: string | null
           estado?: string
+          hora_check_in?: string | null
+          hora_check_out?: string | null
           habitaciones?: number | null
           id?: string
           nombre?: string

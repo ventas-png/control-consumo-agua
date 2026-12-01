@@ -75,6 +75,27 @@ function formCancelacionDe(l?: LiquidacionRenta): FormCancelacion {
   return { tipo: c.tipo, ingreso: c.tipo === 'reembolso_total' ? '' : String(c.ingreso), devuelto: c.devuelto === null ? '' : String(c.devuelto) }
 }
 
+/** `HH:MM` del horario de la propiedad; '' si no tiene. */
+const horaDe = (v: string | null | undefined) => (v ?? '').slice(0, 5)
+
+/**
+ * Preselecciona el horario de la propiedad como horas estimadas. Al cambiar de
+ * propiedad sólo se reemplaza una hora que esté vacía o que siga siendo la
+ * predeterminada de la anterior: lo que el operario escribió se respeta.
+ */
+export function conHorario<F extends { hora_llegada: string; hora_salida: string }>(
+  form: F, anterior: Pick<PropiedadRenta, 'hora_check_in' | 'hora_check_out'> | undefined,
+  nueva: Pick<PropiedadRenta, 'hora_check_in' | 'hora_check_out'> | undefined,
+): F {
+  const elegir = (actual: string, previa: string, propuesta: string) =>
+    actual === '' || actual === previa ? propuesta : actual
+  return {
+    ...form,
+    hora_llegada: elegir(form.hora_llegada, horaDe(anterior?.hora_check_in), horaDe(nueva?.hora_check_in)),
+    hora_salida: elegir(form.hora_salida, horaDe(anterior?.hora_check_out), horaDe(nueva?.hora_check_out)),
+  }
+}
+
 function formDe(r?: ReservaUnificada, propiedadId = '', liquidacion?: LiquidacionRenta): Form {
   return {
     politica_cancelacion: r?.politica_cancelacion ?? '', num_mascotas: txt(r?.num_mascotas ?? 0),
@@ -139,7 +160,7 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(prev => ({ ...prev, [k]: v }))
   const abrir = (r: ReservaUnificada | 'nueva') => {
-    setForm(r === 'nueva' ? formDe(undefined, propiedadFiltro) : formDe(r, '', liquidaciones.get(claveReserva(r))))
+    setForm(r === 'nueva' ? conHorario(formDe(undefined, propiedadFiltro), undefined, propiedadPorId.get(propiedadFiltro)) : formDe(r, '', liquidaciones.get(claveReserva(r))))
     fotosIniciales.current = r === 'nueva' ? [] : fotosDe(r, [])
     fotosVistas.current = new Set(fotosIniciales.current)
     setEditando(r)
@@ -164,7 +185,11 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
   useEffect(() => { for (const r of fotosDe(form, grupo)) fotosVistas.current.add(r) }, [form, grupo])
   /** Cambiar de propiedad cambia la carpeta de las fotos: las ya subidas no sirven para la nueva. */
   const cambiarPropiedad = (id: string) => {
-    setForm(prev => ({ ...prev, propiedad_id: id, foto_url: null, foto_documento_url: null }))
+    setForm(prev => {
+      const siguiente = { ...prev, propiedad_id: id, foto_url: null, foto_documento_url: null }
+      // Sólo en una reserva nueva: una que ya existe conserva sus horas.
+      return editando === 'nueva' ? conHorario(siguiente, propiedadPorId.get(prev.propiedad_id), propiedadPorId.get(id)) : siguiente
+    })
     setGrupo([])
   }
 
@@ -560,7 +585,7 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
               </div>
             </div>
             {conceptos.length > 0 && (
-              <details open={tieneDesglose(importesDeFormulario(form.desglose)) || undefined}>
+              <details open={editando === 'nueva' || tieneDesglose(importesDeFormulario(form.desglose)) || undefined}>
                 <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '14px', marginBottom: '0.6rem' }}>Desglose de cobro</summary>
                 <p style={{ ...tenue, margin: '0 0 0.6rem' }}>
                   Lo que la plataforma le cobró al huésped y lo que recibió el anfitrión. Al guardar, el total de la reserva pasa a ser el «Total recibido».

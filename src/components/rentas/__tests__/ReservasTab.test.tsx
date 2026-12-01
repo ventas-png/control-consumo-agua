@@ -514,3 +514,61 @@ describe('propiedad independiente: fotos y grupo en el bucket de Rentas', () => 
     expect(g.retirar).toHaveBeenCalledWith([])
   })
 })
+
+describe('horario de la propiedad y desglose', () => {
+  const conHorarios = propiedades.map(p => p.id === 'ind' ? { ...p, hora_check_in: '15:00:00', hora_check_out: '11:00:00' }
+    : p.id === 'enl' ? { ...p, hora_check_in: '16:00:00', hora_check_out: '10:00:00' } : p)
+  const montarCon = () => render(
+    <MemoryRouter>
+      <ReservasTab propiedades={conHorarios} reservas={reservas} proyectos={proyectos} conceptos={conceptos} liquidaciones={liquidaciones}
+        companyId="c1" hoy="2026-11-16" permisos={todos} />
+    </MemoryRouter>,
+  )
+  const hora = (d: HTMLElement, etiqueta: string) => (within(d).getByRole('combobox', { name: `${etiqueta}: hora` }) as HTMLSelectElement).value
+  const ampm = (d: HTMLElement, etiqueta: string) => (within(d).getByRole('combobox', { name: `${etiqueta}: a. m. o p. m.` }) as HTMLSelectElement).value
+
+  it('una reserva nueva preselecciona el check-in y el check-out de la propiedad elegida', async () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    const d = screen.getByRole('dialog')
+    expect(hora(d, 'Hora estimada de llegada')).toBe('')
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'ind' } })
+    expect([hora(d, 'Hora estimada de llegada'), ampm(d, 'Hora estimada de llegada')]).toEqual(['3', 'pm'])
+    expect([hora(d, 'Hora estimada de salida'), ampm(d, 'Hora estimada de salida')]).toEqual(['11', 'am'])
+    fireEvent.change(within(d).getByLabelText('Huésped *'), { target: { value: 'Eva' } })
+    fireEvent.change(within(d).getByLabelText('Entrada *'), { target: { value: '2027-02-02' } })
+    fireEvent.change(within(d).getByLabelText('Salida *'), { target: { value: '2027-02-03' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.crear).toHaveBeenCalledTimes(1))
+    expect(h.crear).toHaveBeenCalledWith(expect.objectContaining({
+      datos: expect.objectContaining({ hora_llegada_estimada: '15:00', hora_salida_estimada: '11:00' }),
+    }))
+  })
+
+  it('al cambiar de propiedad sigue su horario, pero respeta la hora que el operario cambió', () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    const d = screen.getByRole('dialog')
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'ind' } })
+    fireEvent.change(within(d).getByRole('combobox', { name: 'Hora estimada de llegada: hora' }), { target: { value: '6' } })
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'enl' } })
+    expect([hora(d, 'Hora estimada de llegada'), ampm(d, 'Hora estimada de llegada')]).toEqual(['6', 'pm'])
+    expect([hora(d, 'Hora estimada de salida'), ampm(d, 'Hora estimada de salida')]).toEqual(['10', 'am'])
+  })
+
+  it('editar una reserva conserva sus horas aunque la propiedad tenga otro horario', () => {
+    montarCon()
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    expect(hora(screen.getByRole('dialog'), 'Hora estimada de llegada')).toBe('')
+  })
+
+  it('en una reserva nueva el desglose de cobro aparece abierto; al editar una sin desglose, cerrado', () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    expect((screen.getByText('Desglose de cobro').closest('details') as HTMLDetailsElement).open).toBe(true)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    expect((screen.getByText('Desglose de cobro').closest('details') as HTMLDetailsElement).open).toBe(false)
+  })
+})
+

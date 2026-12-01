@@ -29,6 +29,9 @@ export interface PropiedadRenta {
   /** Por noche en corto plazo; por mes en el resto. */
   tarifa_base: number | null
   comision_pct: number | null
+  /** Horario de la propiedad, `HH:MM[:SS]` (20261231001000): se preselecciona en una reserva nueva. */
+  hora_check_in?: string | null
+  hora_check_out?: string | null
   notas: string | null
   creado_por?: string | null
   created_at: string
