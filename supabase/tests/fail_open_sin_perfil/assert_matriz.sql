@@ -18,10 +18,27 @@
 --    REEMPLAZÓ por otra firma del mismo nombre (20261108000000 dio a
 --    portal_reservar_amenidad un décimo argumento y retiró la de nueve): la sucesora
 --    tiene que figurar en fos.posteriores; una firma que desaparece sin sucesora rompe.
+--    Tercer caso, DECLARADO firma por firma en fos.cerradas: una posterior le quitó el
+--    EXECUTE a `authenticated` a propósito, porque sólo la llaman otras SECURITY DEFINER.
+--    No basta con anotarla: la función tiene que seguir existiendo y no ser ejecutable ni
+--    por `authenticated` ni por `anon`; una firma BORRADA no pasa por esta puerta.
 CREATE TABLE IF NOT EXISTS fos.posteriores (firma text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS fos.cerradas (firma text PRIMARY KEY, migracion text NOT NULL);
+INSERT INTO fos.cerradas (firma, migracion) VALUES
+  -- 20261231001300: helpers internos del ledger, de gastos y de RRHH. Medido contra el
+  -- catálogo de producción (2026-12-01): ninguna policy, vista, CHECK, DEFAULT, índice,
+  -- cron ni función SECURITY INVOKER las llama; el cliente tampoco.
+  ('conta_anio_cerrado(uuid,uuid,integer)', '20261231001300_security_advisors_search_path_y_acl_internas'),
+  ('conta_periodo_cerrado(uuid,text)',      '20261231001300_security_advisors_search_path_y_acl_internas'),
+  ('conta_cuenta_para(uuid,uuid,text)',     '20261231001300_security_advisors_search_path_y_acl_internas'),
+  ('conta_tasa_vigente(uuid,text,date)',    '20261231001300_security_advisors_search_path_y_acl_internas'),
+  ('gasto_tiene_asiento(uuid)',             '20261231001300_security_advisors_search_path_y_acl_internas'),
+  ('sincronizar_estado_personal(uuid)',     '20261231001300_security_advisors_search_path_y_acl_internas')
+ON CONFLICT (firma) DO NOTHING;
 DO $$
 DECLARE v_antes int; v_desp int; v_inv int; v_post int; v_ajenas int; v_lista text;
         v_reemplazadas int; v_huerfanas int; v_lista_h text;
+        v_cerradas int; v_mal_cerradas text;
 BEGIN
   SELECT count(DISTINCT firma) INTO v_antes FROM fos.antes;
   SELECT count(DISTINCT firma) INTO v_desp  FROM fos.resultados;
@@ -32,17 +49,32 @@ BEGIN
     FROM (SELECT DISTINCT firma FROM fos.resultados EXCEPT SELECT firma FROM fos.antes EXCEPT SELECT firma FROM fos.posteriores) x;
   -- Firmas de «antes» que ya no están: con sucesora del mismo nombre entre las posteriores
   -- (reemplazadas) o sin ella (huérfanas: alguien quitó una función y nadie lo justifica).
-  SELECT count(*) FILTER (WHERE con_sucesora), count(*) FILTER (WHERE NOT con_sucesora),
-         string_agg(firma, ', ') FILTER (WHERE NOT con_sucesora)
-    INTO v_reemplazadas, v_huerfanas, v_lista_h
+  -- Las cerradas a propósito se cuentan aparte y NO pasan por «con sucesora».
+  SELECT count(*) FILTER (WHERE cerrada),
+         count(*) FILTER (WHERE NOT cerrada AND con_sucesora),
+         count(*) FILTER (WHERE NOT cerrada AND NOT con_sucesora),
+         string_agg(firma, ', ') FILTER (WHERE NOT cerrada AND NOT con_sucesora)
+    INTO v_cerradas, v_reemplazadas, v_huerfanas, v_lista_h
     FROM (
       SELECT x.firma,
+             EXISTS (SELECT 1 FROM fos.cerradas c WHERE c.firma = x.firma) AS cerrada,
              EXISTS (SELECT 1 FROM fos.posteriores p WHERE split_part(p.firma, '(', 1) = split_part(x.firma, '(', 1)) AS con_sucesora
         FROM (SELECT DISTINCT firma FROM fos.antes EXCEPT SELECT firma FROM fos.resultados) x
     ) y;
-  IF v_desp < 200 OR v_inv <> v_desp OR v_antes - v_reemplazadas + v_post <> v_desp OR v_ajenas > 0 OR v_huerfanas > 0 THEN
-    RAISE EXCEPTION 'inventario: % funciones antes, % después (% nuevas de migraciones posteriores, % reemplazadas por ellas), % en el catálogo; nuevas sin justificar: %; desaparecidas sin sucesora: %',
-      v_antes, v_desp, v_post, v_reemplazadas, v_inv, COALESCE(v_lista, '—'), COALESCE(v_lista_h, '—');
+  -- Una cerrada tiene que EXISTIR todavía y no ser ejecutable por el cliente: la lista
+  -- justifica un REVOKE, no un DROP ni una función que se quedó abierta a `anon`.
+  SELECT string_agg(c.firma, ', ') INTO v_mal_cerradas
+    FROM fos.cerradas c
+   WHERE c.firma IN (SELECT DISTINCT firma FROM fos.antes EXCEPT SELECT firma FROM fos.resultados)
+     AND (to_regprocedure('public.' || c.firma) IS NULL
+          OR has_function_privilege('authenticated', to_regprocedure('public.' || c.firma), 'EXECUTE')
+          OR has_function_privilege('anon', to_regprocedure('public.' || c.firma), 'EXECUTE'));
+  IF v_mal_cerradas IS NOT NULL THEN
+    RAISE EXCEPTION 'inventario: declaradas como cerradas pero borradas o todavía ejecutables por el cliente: %', v_mal_cerradas;
+  END IF;
+  IF v_desp < 200 OR v_inv <> v_desp OR v_antes - v_reemplazadas - v_cerradas + v_post <> v_desp OR v_ajenas > 0 OR v_huerfanas > 0 THEN
+    RAISE EXCEPTION 'inventario: % funciones antes, % después (% nuevas de migraciones posteriores, % reemplazadas por ellas, % cerradas a authenticated por ellas), % en el catálogo; nuevas sin justificar: %; desaparecidas sin sucesora ni cierre declarado: %',
+      v_antes, v_desp, v_post, v_reemplazadas, v_cerradas, v_inv, COALESCE(v_lista, '—'), COALESCE(v_lista_h, '—');
   END IF;
   IF v_post = 0 THEN
     RAISE NOTICE '✓ la matriz cubre las % funciones SECURITY DEFINER ejecutables por authenticated, antes y después', v_desp;
