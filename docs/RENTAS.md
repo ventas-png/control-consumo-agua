@@ -219,3 +219,16 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
   La carga masiva de STR acepta la columna opcional `huesped_pais` (migración `20261231000800_str_importar_pais`): la
   pantalla convierte el nombre o alias al código y el servidor rechaza la fila si no queda un código de dos letras.
 
+## Cancelaciones (migración `20261231000900_rentas_cancelacion`)
+
+- Al pasar una reserva a «Cancelada» (desde su fila o desde el formulario) se pide qué pasó con el dinero:
+  **se cobró penalización** (cuánto queda a favor), **devolución parcial** (cuánto se devolvió; lo que queda a favor es
+  lo cobrado menos lo devuelto, y si la reserva no tiene total se pide también) o **devolución total** (no se acredita nada).
+- Se guarda en la ficha de la reserva (`rentas_liquidaciones.cancelacion_tipo / _ingreso / _devuelto`), en la moneda de
+  la ficha; un CHECK exige que los tres datos sean coherentes. Volver a otro estado borra lo registrado.
+- Finanzas: las canceladas cuentan en el mes en que iban a entrar. Lo que queda a favor es «Ingresos por cancelación»:
+  entra en la acreditación del mes y en la base de la comisión. Se muestran cuántas cancelaciones hubo (mosaico y columna
+  en la cartera, nota en «Ingresos del mes», línea en el estado del propietario y en el PDF). Una cancelada sin registrar
+  no suma nada y se avisa en su fila.
+- La pestaña STR de Condominios todavía cancela sin preguntar por el dinero; se puede registrar después desde Rentas.
+

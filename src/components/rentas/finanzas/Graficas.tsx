@@ -43,6 +43,7 @@ export function IngresosMes({ r, moneda }: { r: ResumenMes; moneda: string }) {
   const filas = r.porConcepto.filter(x => x.concepto.bloque === 'anfitrion' && (x.total !== 0 || x.concepto.activo))
     .map(x => ({ id: x.concepto.id, nombre: x.concepto.nombre, total: x.total, resta: x.concepto.signo === -1 }))
   if (r.rentaContratos > 0) filas.push({ id: 'contratos', nombre: 'Renta de contratos', total: r.rentaContratos, resta: false })
+  if (r.ingresoCancelaciones > 0) filas.push({ id: 'cancelaciones', nombre: 'Ingresos por cancelación', total: r.ingresoCancelaciones, resta: false })
   const max = Math.max(1, r.acreditado, ...filas.map(f => f.total))
   const ancho = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`
   const rejilla = { display: 'grid', gridTemplateColumns: 'minmax(90px, 38%) minmax(0, 1fr) auto', gap: '0.6rem', alignItems: 'center' } as const
@@ -72,6 +73,13 @@ export function IngresosMes({ r, moneda }: { r: ResumenMes; moneda: string }) {
           <span style={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{formatCurrency(r.acreditado, moneda)}</span>
         </div>
       </div>
+      {r.cancelaciones > 0 && (
+        <p style={{ ...tenue, margin: '0.75rem 0 0' }}>
+          {r.cancelaciones === 1 ? '1 reserva cancelada' : `${r.cancelaciones} reservas canceladas`} este mes
+          {r.ingresoCancelaciones > 0 ? `: quedaron ${formatCurrency(r.ingresoCancelaciones, moneda)} a favor` : ', sin nada a favor'}
+          {r.cancelacionesSinRegistrar > 0 ? ` (${r.cancelacionesSinRegistrar} sin registrar qué pasó con el dinero)` : ''}.
+        </p>
+      )}
       {r.reservasSinDesglose > 0 && (
         <p style={{ ...tenue, margin: '0.75rem 0 0' }}>
           {r.reservasSinDesglose === 1 ? '1 estadía no tiene desglose' : `${r.reservasSinDesglose} estadías no tienen desglose`}: su total entra en lo acreditado, pero no en las barras por concepto.

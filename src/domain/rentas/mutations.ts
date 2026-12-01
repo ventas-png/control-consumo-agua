@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { QueryError, runQuery } from '../queryFetch'
 import { removeMedia } from '../shared/storage'
 import { BUCKET_RENTAS_INVENTARIO } from '../shared/buckets'
-import { MONEDA_DEFECTO } from './finanzas'
+import { MONEDA_DEFECTO, type DatosCancelacion } from './finanzas'
 import { rentasKeys } from './keys'
 
 type Tabla = 'rentas_propiedades' | 'rentas_contratos' | 'rentas_inventario' | 'rentas_gastos' | 'rentas_conceptos'
@@ -187,6 +187,30 @@ export async function guardarLiquidacion(
   exigirFila(filas, 'guardar el desglose')
 }
 
+/**
+ * Lo que pasó con el dinero de una reserva cancelada, en su ficha. `null` lo borra (la reserva
+ * dejó de estar cancelada). No toca el desglose ni la moneda de una ficha existente; si no hay
+ * ficha y hay algo que guardar, la crea en la moneda indicada.
+ */
+export async function guardarCancelacion(
+  p: Pick<PropiedadRenta, 'id' | 'company_id'>, reserva: RefReserva, datos: DatosCancelacion | null, moneda: string = MONEDA_DEFECTO,
+): Promise<void> {
+  const columna = reserva.origen === 'condominio' ? 'reserva_str_id' : 'reserva_id'
+  const campos = {
+    cancelacion_tipo: datos?.tipo ?? null,
+    cancelacion_ingreso: datos ? datos.ingreso : null,
+    cancelacion_devuelto: datos?.devuelto ?? null,
+  }
+  const actualizadas = await runQuery<{ id: string }[]>((signal) =>
+    supabase.from('rentas_liquidaciones').update(campos).eq(columna, reserva.id).select('id').abortSignal(signal))
+  if ((actualizadas?.length ?? 0) > 0 || datos === null) return
+  const creadas = await runQuery<{ id: string }[]>((signal) =>
+    supabase.from('rentas_liquidaciones')
+      .insert({ company_id: p.company_id, propiedad_id: p.id, [columna]: reserva.id, importes: {}, moneda, ...campos })
+      .select('id').abortSignal(signal))
+  exigirFila(creadas, 'guardar la cancelación')
+}
+
 export function useReservasRentaMutations(companyId?: string) {
   const qc = useQueryClient()
   const invalidar = () => {
@@ -202,12 +226,13 @@ export function useReservasRentaMutations(companyId?: string) {
    * editar, `importes: undefined` no la toca.
    */
   const crear = useMutation({
-    mutationFn: async (vars: { propiedad: PropiedadRenta; datos: DatosReserva; importes?: ImportesRenta; moneda?: string }) => {
+    mutationFn: async (vars: { propiedad: PropiedadRenta; datos: DatosReserva; importes?: ImportesRenta; moneda?: string; cancelacion?: DatosCancelacion }) => {
       const ref = await insertarReserva(vars.propiedad, vars.datos)
       const moneda = vars.moneda ?? MONEDA_DEFECTO
       if ((vars.importes && Object.keys(vars.importes).length > 0) || moneda !== MONEDA_DEFECTO) {
         await guardarLiquidacion(vars.propiedad, ref, vars.importes ?? {}, moneda)
       }
+      if (vars.cancelacion) await guardarCancelacion(vars.propiedad, ref, vars.cancelacion, moneda)
       return ref
     },
     onSuccess: invalidar,
@@ -217,9 +242,14 @@ export function useReservasRentaMutations(companyId?: string) {
     mutationFn: async (vars: {
       reserva: RefReserva; datos: Partial<DatosReserva>
       propiedad?: Pick<PropiedadRenta, 'id' | 'company_id'>; importes?: ImportesRenta; moneda?: string
+      /** Qué pasó con el dinero al cancelar; `null` lo borra, `undefined` no lo toca. Exige `propiedad`. */
+      cancelacion?: DatosCancelacion | null
     }) => {
       await actualizarReserva(vars.reserva, vars.datos)
       if (vars.importes && vars.propiedad) await guardarLiquidacion(vars.propiedad, vars.reserva, vars.importes, vars.moneda)
+      if (vars.cancelacion !== undefined && vars.propiedad) {
+        await guardarCancelacion(vars.propiedad, vars.reserva, vars.cancelacion, vars.moneda)
+      }
     },
     onSuccess: invalidar,
   })

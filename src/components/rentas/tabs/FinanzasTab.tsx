@@ -181,6 +181,8 @@ export default function FinanzasTab({
             <StatTile label="Ocupación del mes" value={`${cartera.total.ocupacionPct}%`} icon="🔑"
               hint={`${cartera.total.nochesOcupadas} de ${cartera.total.dias} noches · ${cartera.total.estadias} estadías`} />
             <StatTile label="Acreditado" value={$(cartera.total.acreditado)} icon="💰" hint="Recibido por reservas y contratos" />
+            <StatTile label="Cancelaciones" value={cartera.total.cancelaciones} icon="🚫"
+              hint={cartera.total.ingresoCancelaciones > 0 ? `${$(cartera.total.ingresoCancelaciones)} quedaron a favor` : 'Nada quedó a favor'} />
             <StatTile label="Comisión de administración" value={$(cartera.total.comision)} icon="🏢"
               hint={cartera.total.gastosAdministradora > 0 ? `Neto ${$(cartera.total.ingresoAdministradora)} tras gastos propios` : 'Lo que cobra la administradora'} />
             <StatTile label="Gastos" value={$(cartera.total.gastosPropietario + cartera.total.gastosAdministradora)} icon="🧾"
@@ -194,6 +196,7 @@ export default function FinanzasTab({
                   <th scope="col" style={th}>Propiedad</th>
                   <th scope="col" style={{ ...th, textAlign: 'right' }}>Ocupación</th>
                   <th scope="col" style={{ ...th, textAlign: 'right' }}>Estadías</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>Cancelaciones</th>
                   <th scope="col" style={{ ...th, textAlign: 'right' }}>Acreditado</th>
                   <th scope="col" style={{ ...th, textAlign: 'right' }}>Comisión</th>
                   <th scope="col" style={{ ...th, textAlign: 'right' }}>Gastos</th>
@@ -210,6 +213,9 @@ export default function FinanzasTab({
                     </td>
                     <td data-label="Ocupación" style={{ ...td, ...num }}>{r.ocupacionPct}% <span style={tenue}>({r.nochesOcupadas}/{r.dias})</span></td>
                     <td data-label="Estadías" style={{ ...td, ...num }}>{r.estadias}</td>
+                    <td data-label="Cancelaciones" style={{ ...td, ...num }}>
+                      {r.cancelaciones}{r.ingresoCancelaciones > 0 && <div style={tenue}>{$(r.ingresoCancelaciones)} a favor</div>}
+                    </td>
                     <td data-label="Acreditado" style={{ ...td, ...num }}>{$(r.acreditado)}</td>
                     <td data-label="Comisión" style={{ ...td, ...num }}>{r.comisionPct > 0 ? $(r.comision) : <span style={tenue}>sin %</span>}</td>
                     <td data-label="Gastos" style={{ ...td, ...num }}>{$(r.gastosPropietario + r.gastosAdministradora)}</td>
@@ -229,7 +235,7 @@ export default function FinanzasTab({
             <StatTile label="Ocupación" value={`${detalle.resumen.ocupacionPct}%`} icon="🔑"
               hint={`${detalle.resumen.nochesOcupadas} noches ocupadas · ${detalle.resumen.nochesLibres} libres`} />
             <StatTile label="Estadías" value={detalle.resumen.estadias} icon="🛎️"
-              hint={`${detalle.resumen.personas} personas${detalle.resumen.personasPromedio === null ? '' : ` · ${detalle.resumen.personasPromedio} por estadía`}`} />
+              hint={`${detalle.resumen.personas} personas${detalle.resumen.personasPromedio === null ? '' : ` · ${detalle.resumen.personasPromedio} por estadía`}${detalle.resumen.cancelaciones > 0 ? ` · ${detalle.resumen.cancelaciones} cancelada${detalle.resumen.cancelaciones === 1 ? '' : 's'}` : ''}`} />
             <StatTile label="Acreditación del mes" value={$(detalle.resumen.acreditado)} icon="💰"
               hint={detalle.resumen.totalHuesped > 0 ? `Los huéspedes pagaron ${$(detalle.resumen.totalHuesped)}` : 'Recibido por el anfitrión'} />
             <StatTile label="A pagar al propietario" value={$(detalle.resumen.pagoPropietario)} icon="🤝"
@@ -243,6 +249,10 @@ export default function FinanzasTab({
               <h3 style={{ margin: '0 0 0.75rem', fontSize: '14px' }}>Estado del propietario</h3>
               <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.4rem 1rem', margin: 0, fontSize: '13px' }}>
                 <dt>Acreditación del mes</dt><dd style={{ margin: 0, ...num }}>{$(detalle.resumen.acreditado)}</dd>
+                {detalle.resumen.ingresoCancelaciones > 0 && <>
+                  <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye ingresos por cancelación</dt>
+                  <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.ingresoCancelaciones)}</dd>
+                </>}
                 <dt>− Comisión de administración{detalle.resumen.comisionPct > 0 ? ` (${detalle.resumen.comisionPct}%)` : ''}</dt>
                 <dd style={{ margin: 0, ...num }}>{$(detalle.resumen.comision)}</dd>
                 <dt>− Gastos a su cargo</dt><dd style={{ margin: 0, ...num }}>{$(detalle.resumen.gastosPropietario)}</dd>

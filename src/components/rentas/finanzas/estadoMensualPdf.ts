@@ -59,9 +59,11 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
       ['Propietario', d.propiedad.propietario_nombre || '—'],
       ['Ocupación', `${r.ocupacionPct}% · ${r.nochesOcupadas} de ${r.dias} noches`],
       ['Estadías', `${r.estadias} · ${r.personas} personas${r.personasPromedio === null ? '' : ` (${r.personasPromedio} por estadía)`}`],
+      ...(r.cancelaciones > 0 ? [['Cancelaciones', `${r.cancelaciones} · ${$(r.ingresoCancelaciones)} a favor`] as [string, string]] : []),
     ] as [string, string][],
     reservas,
     rentaContratos: r.rentaContratos > 0 ? $(r.rentaContratos) : null,
+    ingresoCancelaciones: r.ingresoCancelaciones > 0 ? $(r.ingresoCancelaciones) : null,
     gastos: d.gastos.filter(g => g.a_cargo_de === 'propietario').map(g => [
       formatFechaCalendario(g.fecha), g.descripcion, CATEGORIA_GASTO_LABEL[g.categoria], CARGO_GASTO_LABEL[g.a_cargo_de], $(g.monto),
     ]),
@@ -107,7 +109,11 @@ export async function descargarEstadoMensual(d: DatosEstadoMensual): Promise<voi
     })
   }
 
-  const cuerpo = [...(c.rentaContratos ? [['Renta de contratos (incluida en la acreditación)', c.rentaContratos]] : []), ...c.liquidacion]
+  const cuerpo = [
+    ...(c.rentaContratos ? [['Renta de contratos (incluida en la acreditación)', c.rentaContratos]] : []),
+    ...(c.ingresoCancelaciones ? [['Ingresos por cancelación (incluidos en la acreditación)', c.ingresoCancelaciones]] : []),
+    ...c.liquidacion,
+  ]
   autoTable(doc, {
     startY: ultimaY() + 6, theme: 'plain', margin: { left: PW - M - 120, right: M }, tableWidth: 120,
     body: cuerpo, foot: [c.aPagar],

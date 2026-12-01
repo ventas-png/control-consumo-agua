@@ -8,8 +8,8 @@ import {
   mensajeErrorRentas, noches, reservasSolapadas,
 } from '../../../domain/rentas/logica'
 import {
-  MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, POLITICAS_CANCELACION, claveReserva, importesDeFormulario, monedaDeReserva,
-  tieneDesglose, totalesDesglose,
+  MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, POLITICAS_CANCELACION, TIPO_CANCELACION_LABEL, cancelacionDe, claveReserva,
+  datosDeCancelacion, importesDeFormulario, monedaDeReserva, tieneDesglose, totalCobradoReserva, totalesDesglose,
 } from '../../../domain/rentas/finanzas'
 import { useReservasRentaMutations, type DatosReserva } from '../../../domain/rentas/mutations'
 import { cargarGrupo, fotosDe, guardarGrupo, retirarFotosHuespedes, type PersonaGrupo } from '../../../domain/rentas/grupo'
@@ -32,6 +32,7 @@ import { ImportarReservasModal } from '../finanzas/ImportarReservasModal'
 import { SelectMoneda } from '../finanzas/SelectMoneda'
 import { TONO_RESERVA, accionesFila, barraFiltros, campo, encabezadoTab, etiqueta, fila, rejilla, td, tenue, th, thead } from '../ui'
 import { OpcionesPropiedad } from '../OpcionesPropiedad'
+import { CancelacionCampos, formCancelacionVacio, type FormCancelacion } from '../CancelacionCampos'
 
 interface Props {
   propiedades: PropiedadRenta[]
@@ -61,15 +62,24 @@ interface Form {
   desglose: Record<string, string>
   /** Moneda de la reserva (ISO): aplica al total y al desglose. */
   moneda: string
+  /** Qué pasó con el dinero, si la reserva está cancelada. */
+  cancelacion: FormCancelacion
 }
 
 const txt = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v))
 const nulo = (v: string) => (v.trim() === '' ? null : v.trim())
 
+function formCancelacionDe(l?: LiquidacionRenta): FormCancelacion {
+  const c = cancelacionDe(l)
+  if (!c) return formCancelacionVacio()
+  return { tipo: c.tipo, ingreso: c.tipo === 'reembolso_total' ? '' : String(c.ingreso), devuelto: c.devuelto === null ? '' : String(c.devuelto) }
+}
+
 function formDe(r?: ReservaUnificada, propiedadId = '', liquidacion?: LiquidacionRenta): Form {
   return {
     politica_cancelacion: r?.politica_cancelacion ?? '', num_mascotas: txt(r?.num_mascotas ?? 0),
     moneda: liquidacion?.moneda ?? MONEDA_DEFECTO,
+    cancelacion: formCancelacionDe(liquidacion),
     desglose: Object.fromEntries(Object.entries(liquidacion?.importes ?? {}).map(([k, v]) => [k, String(v)])),
     propiedad_id: r?.propiedad_id ?? propiedadId,
     huesped_nombre: r?.huesped_nombre ?? '', huesped_telefono: txt(r?.huesped_telefono), huesped_email: txt(r?.huesped_email),
@@ -113,6 +123,8 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
   const fotosVistas = useRef(new Set<string>())
   const fotosIniciales = useRef<string[]>([])
   const [form, setForm] = useState<Form>(formDe())
+  const [cancelando, setCancelando] = useState<ReservaUnificada | null>(null)
+  const [formCancelacion, setFormCancelacion] = useState<FormCancelacion>(formCancelacionVacio())
   const { crear, actualizar, eliminar } = useReservasRentaMutations(companyId)
   const guardando = crear.isPending || actualizar.isPending
 
@@ -172,6 +184,16 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
     const importes = importesDeFormulario(form.desglose)
     if (importes === null) { notify({ variant: 'error', title: 'Revisa el desglose de cobro', text: 'Cada monto debe ser un número mayor o igual a cero.' }); return }
     const conDesglose = tieneDesglose(importes)
+    // Cancelada: qué pasó con el dinero. Al dejar de estar cancelada se borra lo registrado.
+    const habiaCancelacion = editando !== 'nueva' && cancelacionDe(liquidaciones.get(claveReserva(editando))) !== null
+    let cancelacion: ReturnType<typeof cancelacionDe> | undefined = habiaCancelacion ? null : undefined
+    if (form.estado === 'cancelada') {
+      if (!form.cancelacion.tipo) { notify({ variant: 'error', title: 'Indica qué pasó con el dinero de la reserva cancelada' }); return }
+      const totalCobrado = conDesglose ? totalesDesglose(conceptos, importes).anfitrion : (editando === 'nueva' ? null : editando.monto_total)
+      const leida = datosDeCancelacion(form.cancelacion.tipo, form.cancelacion, totalCobrado)
+      if (!leida.ok) { notify({ variant: 'error', title: 'Revisa la cancelación', text: leida.error }); return }
+      cancelacion = leida.datos
+    }
     // Con desglose, el total de la reserva ES lo recibido por el anfitrión.
     const recibido = conDesglose ? totalesDesglose(conceptos, importes).anfitrion : null
     // La ficha (moneda + desglose) sólo se toca si hay algo que guardar o algo que cambiar.
@@ -193,8 +215,8 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
     }
     try {
       const ref = editando === 'nueva'
-        ? await crear.mutateAsync({ propiedad, datos, importes: importesAGuardar, moneda: form.moneda })
-        : (await actualizar.mutateAsync({ reserva: editando, datos, propiedad, importes: importesAGuardar, moneda: form.moneda }), editando)
+        ? await crear.mutateAsync({ propiedad, datos, importes: importesAGuardar, moneda: form.moneda, cancelacion: cancelacion ?? undefined })
+        : (await actualizar.mutateAsync({ reserva: editando, datos, propiedad, importes: importesAGuardar, moneda: form.moneda, cancelacion }), editando)
       // La reserva ya quedó guardada: si el grupo falla se avisa aparte, sin perderla.
       let grupoGuardado = true
       if (ref && (grupo.length > 0 || grupoInicial.length > 0)) {
@@ -220,17 +242,35 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
 
   const cambiarEstado = async (r: ReservaUnificada, estado: EstadoReservaRenta) => {
     if (estado === r.estado) return
-    if (estado === 'cancelada') {
-      const { isConfirmed } = await confirm({
-        title: '¿Cancelar la reserva?', text: `${r.huesped_nombre}, del ${formatFechaCalendario(r.fecha_entrada)} al ${formatFechaCalendario(r.fecha_salida)}.`,
-        icon: 'warning', variant: 'danger', confirmText: 'Cancelar reserva', cancelText: 'Volver',
-      })
-      if (!isConfirmed) return
-    }
+    // Cancelar pide qué pasó con el dinero: se resuelve en su propio diálogo.
+    if (estado === 'cancelada') { setCancelando(r); setFormCancelacion(formCancelacionDe(liquidaciones.get(claveReserva(r)))); return }
+    // Deja de estar cancelada: lo registrado de la cancelación ya no aplica.
+    const propiedad = propiedadPorId.get(r.propiedad_id)
+    const borrar = r.estado === 'cancelada' && propiedad && cancelacionDe(liquidaciones.get(claveReserva(r))) !== null
     try {
-      await actualizar.mutateAsync({ reserva: r, datos: { estado } })
+      await actualizar.mutateAsync(borrar ? { reserva: r, datos: { estado }, propiedad, cancelacion: null } : { reserva: r, datos: { estado } })
     } catch (e) {
       notify({ variant: 'error', title: 'No se pudo cambiar el estado', text: mensajeErrorRentas(e, 'Intenta de nuevo.') })
+    }
+  }
+
+  const totalCobradoDe = (r: ReservaUnificada) => totalCobradoReserva(r, liquidaciones.get(claveReserva(r))?.importes, conceptos)
+  const confirmarCancelacion = async () => {
+    if (!cancelando || actualizar.isPending) return
+    const propiedad = propiedadPorId.get(cancelando.propiedad_id)
+    if (!propiedad) return
+    if (!formCancelacion.tipo) { notify({ variant: 'error', title: 'Elige qué pasó con el dinero de la reserva' }); return }
+    const leida = datosDeCancelacion(formCancelacion.tipo, formCancelacion, totalCobradoDe(cancelando))
+    if (!leida.ok) { notify({ variant: 'error', title: 'Revisa la cancelación', text: leida.error }); return }
+    try {
+      await actualizar.mutateAsync({
+        reserva: cancelando, datos: { estado: 'cancelada' }, propiedad, cancelacion: leida.datos,
+        moneda: monedaDeReserva(cancelando, liquidaciones),
+      })
+      setCancelando(null)
+      notify({ variant: 'success', title: 'Reserva cancelada', duration: 1500 })
+    } catch (e) {
+      notify({ variant: 'error', title: 'No se pudo cancelar', text: mensajeErrorRentas(e, 'Intenta de nuevo.') })
     }
   }
 
@@ -325,7 +365,8 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
                     </td>
                     <td data-label="Total" style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                       {r.monto_total === null ? '—' : formatCurrency(r.monto_total, monedaDeReserva(r, liquidaciones))}
-                      {tieneDesglose(liquidaciones.get(claveReserva(r))?.importes) && <div style={tenue}>con desglose</div>}
+                      {tieneDesglose(liquidaciones.get(claveReserva(r))?.importes) && r.estado !== 'cancelada' && <div style={tenue}>con desglose</div>}
+                      {r.estado === 'cancelada' && <ResumenCancelacion c={cancelacionDe(liquidaciones.get(claveReserva(r)))} moneda={monedaDeReserva(r, liquidaciones)} />}
                     </td>
                     <td data-label="Estado" style={td}>
                       {permisos.editar ? (
@@ -359,6 +400,19 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
           🏢 Las reservas de propiedades enlazadas a un condominio son las mismas de su pestaña STR: el check-in, los huéspedes y el
           housekeeping se llevan allá, en <Link to="/condominios/str">Condominios › STR</Link>.
         </p>
+      )}
+
+      {cancelando && (
+        <EditModal title="Cancelar la reserva" onClose={() => setCancelando(null)} size="sm"
+          closeOnBackdropClick={!actualizar.isPending} closeOnEscape={!actualizar.isPending}
+          subtitle={`${cancelando.huesped_nombre}, del ${formatFechaCalendario(cancelando.fecha_entrada)} al ${formatFechaCalendario(cancelando.fecha_salida)}`}
+          footer={<>
+            <Button variant="secondary" onClick={() => setCancelando(null)} disabled={actualizar.isPending}>Volver</Button>
+            <Button variant="danger" onClick={() => void confirmarCancelacion()} loading={actualizar.isPending} loadingText="Cancelando...">Cancelar reserva</Button>
+          </>}>
+          <CancelacionCampos idPrefijo="rc-canc" valor={formCancelacion} onChange={setFormCancelacion}
+            totalCobrado={totalCobradoDe(cancelando)} moneda={monedaDeReserva(cancelando, liquidaciones)} />
+        </EditModal>
       )}
 
       {importando && (
@@ -483,6 +537,14 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
                 </select>
               </div>
             </div>
+            {form.estado === 'cancelada' && (
+              <CancelacionCampos idPrefijo="rr-canc" valor={form.cancelacion} onChange={v => set('cancelacion', v)} moneda={form.moneda}
+                totalCobrado={(() => {
+                  const imp = importesDeFormulario(form.desglose)
+                  if (imp && tieneDesglose(imp)) return totalesDesglose(conceptos, imp).anfitrion
+                  return editando && editando !== 'nueva' ? editando.monto_total : null
+                })()} />
+            )}
             <div style={rejilla(150)}>
               <div>
                 <label htmlFor="rr-politica" style={etiqueta}>Política de cancelación</label>
@@ -532,4 +594,11 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
       )}
     </div>
   )
+}
+
+/** Debajo del total de una reserva cancelada: lo que quedó a favor, o que falta registrarlo. */
+function ResumenCancelacion({ c, moneda }: { c: ReturnType<typeof cancelacionDe>; moneda: string }) {
+  if (!c) return <div style={{ ...tenue, color: 'var(--at-warning, #b45309)' }}>cancelada · falta registrar el dinero</div>
+  if (c.tipo === 'reembolso_total') return <div style={tenue}>{TIPO_CANCELACION_LABEL[c.tipo]} · nada a favor</div>
+  return <div style={tenue}>{TIPO_CANCELACION_LABEL[c.tipo]} · a favor {formatCurrency(c.ingreso, moneda)}</div>
 }

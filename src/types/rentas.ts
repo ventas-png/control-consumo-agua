@@ -197,9 +197,17 @@ export interface LiquidacionRenta {
   importes: ImportesRenta
   /** Moneda de la reserva (ISO 4217, mayúsculas): aplica al total y a todo el desglose. */
   moneda: string
+  /** Qué pasó con el dinero si la reserva se canceló (20261231000900); null = no registrado. */
+  cancelacion_tipo?: TipoCancelacionRenta | null
+  /** Lo que queda a favor del anfitrión: el ingreso por cancelación. */
+  cancelacion_ingreso?: number | null
+  /** Lo devuelto al huésped (sólo en un reembolso parcial). */
+  cancelacion_devuelto?: number | null
   created_at: string
   updated_at: string
 }
+
+export type TipoCancelacionRenta = 'penalizacion' | 'reembolso_parcial' | 'reembolso_total'
 
 export type CategoriaGastoRenta = 'limpieza' | 'mantenimiento' | 'servicios' | 'suministros' | 'impuestos' | 'otro'
 export type CargoGastoRenta = 'propietario' | 'administradora'

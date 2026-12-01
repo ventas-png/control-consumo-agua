@@ -116,12 +116,91 @@ describe('lista unificada', () => {
     expect(h.actualizar).toHaveBeenCalledWith({ reserva: expect.objectContaining({ id: 's1', origen: 'condominio' }), datos: { estado: 'en_curso' } })
   })
 
-  it('cancelar pide confirmación; si se rechaza no se escribe', async () => {
-    h.confirm.mockResolvedValueOnce({ isConfirmed: false })
-    montar()
+})
+
+describe('cancelar una reserva: qué pasó con el dinero', () => {
+  const cancelarDesdeLaFila = (lista = reservas) => {
+    montar(todos, lista)
     fireEvent.change(screen.getByRole('combobox', { name: 'Estado de la reserva de Ana Pérez' }), { target: { value: 'cancelada' } })
-    await waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1))
+    return screen.getByRole('dialog')
+  }
+
+  it('pide el resultado antes de cancelar; «Volver» no escribe nada', () => {
+    const d = cancelarDesdeLaFila()
+    expect(within(d).getByText('¿Qué pasó con el dinero de la reserva?')).toBeTruthy()
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Elige qué pasó con el dinero de la reserva' }))
+    fireEvent.click(within(d).getByRole('button', { name: 'Volver' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(h.actualizar).not.toHaveBeenCalled()
+  })
+
+  it('penalización: guarda lo que queda a favor junto con el estado', async () => {
+    const d = cancelarDesdeLaFila()
+    fireEvent.click(within(d).getByRole('radio', { name: /Se cobró penalización/ }))
+    fireEvent.change(within(d).getByLabelText('Monto que queda a favor (USD)'), { target: { value: '45,50' } })
+    expect(within(d).getByRole('status').textContent).toMatch(/45[.,]50.*ingreso por cancelación/)
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({
+      reserva: expect.objectContaining({ id: 'r1' }), datos: { estado: 'cancelada' },
+      propiedad: expect.objectContaining({ id: 'ind' }), cancelacion: { tipo: 'penalizacion', ingreso: 45.5, devuelto: null },
+    }))
+  })
+
+  it('devolución parcial: lo que queda a favor es lo cobrado menos lo devuelto', async () => {
+    const d = cancelarDesdeLaFila(reservas.map(x => (x.id === 'r1' ? { ...x, monto_total: 300 } : x)))
+    expect(within(d).getByText(/Se le cobró .*300/)).toBeTruthy()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución parcial/ }))
+    expect(within(d).queryByLabelText('Monto que queda a favor (USD)')).toBeNull()
+    fireEvent.change(within(d).getByLabelText('Monto devuelto al huésped (USD)'), { target: { value: '400' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Revisa la cancelación' }))
+    fireEvent.change(within(d).getByLabelText('Monto devuelto al huésped (USD)'), { target: { value: '120' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ cancelacion: { tipo: 'reembolso_parcial', ingreso: 180, devuelto: 120 } }))
+  })
+
+  it('devolución total: no se acredita nada', async () => {
+    const d = cancelarDesdeLaFila()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución total/ }))
+    expect(within(d).getByRole('status').textContent).toMatch(/No se acredita nada/)
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ cancelacion: { tipo: 'reembolso_total', ingreso: 0, devuelto: null } }))
+  })
+
+  it('la fila de una cancelada dice lo que quedó a favor; volver a otro estado borra lo registrado', async () => {
+    liquidaciones = new Map([['rentas:r1', { id: 'l1', company_id: 'c1', propiedad_id: 'ind', reserva_id: 'r1', reserva_str_id: null, moneda: 'USD', importes: {},
+      cancelacion_tipo: 'penalizacion', cancelacion_ingreso: 45.5, cancelacion_devuelto: null, created_at: '', updated_at: '' }]])
+    montar(todos, reservas.map(x => (x.id === 'r1' ? { ...x, estado: 'cancelada' as const } : x)))
+    expect(fila('Ana Pérez').textContent).toMatch(/Se cobró penalización · a favor/)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Estado de la reserva de Ana Pérez' }), { target: { value: 'confirmada' } })
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ datos: { estado: 'confirmada' }, cancelacion: null }))
+  })
+
+  it('una cancelada sin registrar lo avisa en su fila', () => {
+    montar(todos, reservas.map(x => (x.id === 'r1' ? { ...x, estado: 'cancelada' as const } : x)))
+    expect(fila('Ana Pérez').textContent).toMatch(/falta registrar el dinero/)
+  })
+
+  it('en el formulario: al elegir «Cancelada» aparecen las opciones y son obligatorias', async () => {
+    montar()
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).queryByText('¿Qué pasó con el dinero de la reserva?')).toBeNull()
+    fireEvent.change(within(d).getByLabelText('Estado'), { target: { value: 'cancelada' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Indica qué pasó con el dinero de la reserva cancelada' }))
+    expect(h.actualizar).not.toHaveBeenCalled()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución total/ }))
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({
+      datos: expect.objectContaining({ estado: 'cancelada' }), cancelacion: { tipo: 'reembolso_total', ingreso: 0, devuelto: null },
+    }))
   })
 })
 
