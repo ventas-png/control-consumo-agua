@@ -54,6 +54,12 @@ describe('validateFileMagic', () => {
     const r = await validateFileMagic(f, 'document')
     expect(r.ok).toBe(true)
   })
+  it('si el navegador no puede leer el archivo, lo dice en vez de lanzar (NotReadableError en Android)', async () => {
+    const f = makeFile([0x89, 0x50, 0x4E, 0x47], 'foto.png', 'image/png')
+    Object.defineProperty(f, 'slice', { value: () => ({ arrayBuffer: () => Promise.reject(new DOMException('no se pudo leer', 'NotReadableError')) }) })
+    const r = await validateFileMagic(f, 'image')
+    expect(r).toEqual({ ok: false, reason: expect.stringContaining('No se pudo leer el archivo') })
+  })
   it('rechaza un archivo renombrado .png que no es imagen real', async () => {
     // Atacante sube payload.html con MIME image/png falsificado
     const f = makeFile([0x3C, 0x68, 0x74, 0x6D, 0x6C, 0x3E], 'evil.png', 'image/png')

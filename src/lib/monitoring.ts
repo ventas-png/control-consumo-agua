@@ -9,7 +9,11 @@ const DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined
 // `VITE_APP_ENV = $VERCEL_ENV` para que preview/production lleguen como
 // entornos distintos al dashboard de Sentry. Sin esa variable cae a
 // `MODE` de Vite (`development` local, `production` en builds).
-const ENV = (import.meta.env.VITE_APP_ENV as string | undefined) ?? import.meta.env.MODE
+// Las vistas previas de Vercel (y las pruebas E2E que corren contra ellas) son
+// builds de producción sin esa variable: se reconocen por el dominio para que
+// no se mezclen con los errores de usuarios reales.
+const ES_PREVIEW = typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')
+const ENV = (import.meta.env.VITE_APP_ENV as string | undefined) ?? (ES_PREVIEW ? 'preview' : import.meta.env.MODE)
 const RELEASE = import.meta.env.VITE_APP_VERSION as string | undefined
 
 let enabled = false

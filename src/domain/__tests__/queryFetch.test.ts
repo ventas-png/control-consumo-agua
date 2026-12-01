@@ -114,6 +114,18 @@ describe('reportDegradedQuery', () => {
     expect(passed).toBe(err)
   })
 
+  it('un corte de red queda como aviso (breadcrumb), sin abrir un issue', async () => {
+    const { reportDegradedQuery } = await import('../queryFetch')
+    const { logger } = await import('../../lib/logger')
+    vi.mocked(logger.error).mockClear()
+    vi.mocked(logger.warn).mockClear()
+
+    expect(reportDegradedQuery('mod.fn', { message: 'TypeError: Failed to fetch' })).toBe(true)
+    expect(reportDegradedQuery('mod.fn', { message: 'TypeError: Load failed' })).toBe(true)
+    expect(logger.warn).toHaveBeenCalledTimes(2)
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
   it('NO lanza: los 59 call sites conservan su contrato de degradación', async () => {
     const { reportDegradedQuery } = await import('../queryFetch')
     // Esta es LA invariante del PR. Un throw aquí = 59 promesas flotantes

@@ -36,7 +36,7 @@ export async function fetchDirectorioResidentes(
 ): Promise<Array<Record<string, unknown>>> {
   const { data, error } = await db
     .from('unidades')
-    .select('nombre, clientes(nombre, telefono, email, identificacion)')
+    .select('nombre, clientes(nombre, telefono, email)')
     .eq('project_id', projectId)
     .order('nombre')
   reportDegradedQuery('condominios.fetchDirectorioResidentes', error)
@@ -520,6 +520,9 @@ export async function fetchHorasPersonal(
 export async function fetchUsuariosAsignablesPersonal(
   projectId: string,
 ): Promise<{ data: UsuarioAsignablePersonal[]; error: { message: string } | null }> {
+  // Sin condominio elegido todavía no hay nada que pedir: mandar '' como uuid
+  // hace fallar la RPC (Sentry PINK-RIBBON-1X).
+  if (!projectId) return { data: [], error: null }
   const { data, error } = await supabase.rpc('personal_usuarios_asignables', {
     p_project_id: projectId,
   })
