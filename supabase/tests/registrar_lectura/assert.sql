@@ -297,80 +297,38 @@ BEGIN
     RAISE EXCEPTION '25: registrar_lectura acepta un parámetro que decide el cobro: %', v_txt; END IF;
   RAISE NOTICE 'OK 25  la RPC no tiene dónde recibir consumo, tarifa, importe ni estado';
 
-  -- ── 26-27 · El INSERT directo: se recalcula y, desde 2026-12-01, se rechaza ──
-  -- 20260910000200 dejó dos puertas al MISMO cálculo y le puso fecha de cierre a
-  -- una: desde 2026-12-01 el INSERT directo de un usuario lanza 42501. La suite
-  -- comprueba la conducta que corresponde al reloj en que corre, sin fingir la
-  -- fecha: antes del corte, que se recalcula; después, que se rechaza y no deja
-  -- fila. En ambos casos queda en M-1 una lectura de 200 (la usa la invariante 28).
-  IF now() >= timestamptz '2026-12-01 00:00:00+00' THEN
-    BEGIN
-      INSERT INTO public.registros (
-        contador_id, project_id, cliente_id, cliente_nombre, fecha,
-        lectura_anterior, lectura_actual, consumo,
-        tarifa_aplicada, tarifa_exceso_aplicada, canon_aplicado,
-        monto_calculado, tipo_cobro, estado, monto_pagado, fecha_pago, notas
-      ) VALUES (
-        M1, '11111111-0000-0000-0000-000000000002', NULL, 'Yo Mismo', now(),
-        0, 200, 0, 0, 0, 0, 0, 'Regalado', 'pagado', 9999, now(), 'INSERT directo'
-      );
-      RAISE EXCEPTION '26: el INSERT directo de un usuario entró después de la fecha de cierre';
-    EXCEPTION WHEN SQLSTATE '42501' THEN
-      IF SQLERRM !~ 'cerrado desde 2026-12-01' THEN
-        RAISE EXCEPTION '26: el INSERT directo se rechazó por otra cosa: %', SQLERRM; END IF;
-    END;
-    IF EXISTS (SELECT 1 FROM public.registros WHERE notas = 'INSERT directo') THEN
-      RAISE EXCEPTION '26: el INSERT directo rechazado dejó una fila'; END IF;
-    RAISE NOTICE 'OK 26  desde 2026-12-01 el INSERT directo de un usuario se rechaza (42501) y no deja fila';
-    -- La lectura de 200 entra por la RPC: la única puerta que queda abierta.
-    SELECT * INTO reg FROM public.registrar_lectura(M1, 200, HOY, 'idem-0019b-tras-cierre', NULL, NULL, NULL);
-    IF reg.lectura_anterior <> 160 OR reg.consumo <> 40 OR reg.estado <> 'pendiente' OR reg.origen <> 'rpc' THEN
-      RAISE EXCEPTION '27: la lectura por la RPC tras el cierre salió % / % / % / %',
-        reg.lectura_anterior, reg.consumo, reg.estado, reg.origen; END IF;
-    -- 27b exige una fila marcada «directo»: la vía exenta (service_role, backfills) sigue abierta.
-    PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', false);
-    INSERT INTO public.registros (contador_id, project_id, cliente_id, cliente_nombre, fecha, lectura_anterior, lectura_actual,
-                                  consumo, monto_calculado, tipo_cobro, estado, notas, deleted_at)
-      VALUES (M1, P1, CLI1, 'Backfill', now() - interval '400 days', 0, 10, 10, 0, 'Consumo Normal', 'pendiente', 'backfill', now())
-      RETURNING * INTO reg;
-    PERFORM set_config('request.jwt.claims', '', false);
-    IF reg.origen <> 'directo' THEN
-      RAISE EXCEPTION '27: la escritura de service_role no quedó marcada «directo»'; END IF;
-    RAISE NOTICE 'OK 27  la RPC sigue resolviendo la lectura; service_role conserva su vía exenta y queda marcada «directo»';
-  ELSE
   -- ── 26 · El INSERT directo con valores falsificados se RECALCULA ─────────
-    -- La vigente de M-1 es 160 (invariante 16). El cliente manda consumo 0,
-    -- importe 0, tarifa 0, estado 'pagado' y el proyecto de otro condominio.
-    INSERT INTO public.registros (
-      contador_id, project_id, cliente_id, cliente_nombre, fecha,
-      lectura_anterior, lectura_actual, consumo,
-      tarifa_aplicada, tarifa_exceso_aplicada, canon_aplicado,
-      monto_calculado, tipo_cobro, estado, monto_pagado, fecha_pago, notas
-    ) VALUES (
-      M1, '11111111-0000-0000-0000-000000000002', NULL, 'Yo Mismo', now(),
-      0, 200, 0, 0, 0, 0, 0, 'Regalado', 'pagado', 9999, now(), 'INSERT directo'
-    ) RETURNING * INTO reg;
+  -- La vigente de M-1 es 160 (invariante 16). El cliente manda consumo 0,
+  -- importe 0, tarifa 0, estado 'pagado' y el proyecto de otro condominio.
+  INSERT INTO public.registros (
+    contador_id, project_id, cliente_id, cliente_nombre, fecha,
+    lectura_anterior, lectura_actual, consumo,
+    tarifa_aplicada, tarifa_exceso_aplicada, canon_aplicado,
+    monto_calculado, tipo_cobro, estado, monto_pagado, fecha_pago, notas
+  ) VALUES (
+    M1, '11111111-0000-0000-0000-000000000002', NULL, 'Yo Mismo', now(),
+    0, 200, 0, 0, 0, 0, 0, 'Regalado', 'pagado', 9999, now(), 'INSERT directo'
+  ) RETURNING * INTO reg;
 
-    IF reg.consumo <> 40 THEN
-      RAISE EXCEPTION '26: el INSERT directo guardó consumo % (esperado 40 = 200−160)', reg.consumo; END IF;
-    IF reg.lectura_anterior <> 160 THEN
-      RAISE EXCEPTION '26: el INSERT directo guardó lectura_anterior %', reg.lectura_anterior; END IF;
-    IF reg.monto_calculado <> 205.00 THEN
-      RAISE EXCEPTION '26: el INSERT directo guardó importe % (esperado 205.00)', reg.monto_calculado; END IF;
-    IF reg.tarifa_aplicada <> 3.75 OR reg.canon_aplicado <> 20 THEN
-      RAISE EXCEPTION '26: el INSERT directo conservó la tarifa que mandó el cliente'; END IF;
-    RAISE NOTICE 'OK 26  el INSERT directo pasa por el MISMO motor: sus números se recalculan';
+  IF reg.consumo <> 40 THEN
+    RAISE EXCEPTION '26: el INSERT directo guardó consumo % (esperado 40 = 200−160)', reg.consumo; END IF;
+  IF reg.lectura_anterior <> 160 THEN
+    RAISE EXCEPTION '26: el INSERT directo guardó lectura_anterior %', reg.lectura_anterior; END IF;
+  IF reg.monto_calculado <> 205.00 THEN
+    RAISE EXCEPTION '26: el INSERT directo guardó importe % (esperado 205.00)', reg.monto_calculado; END IF;
+  IF reg.tarifa_aplicada <> 3.75 OR reg.canon_aplicado <> 20 THEN
+    RAISE EXCEPTION '26: el INSERT directo conservó la tarifa que mandó el cliente'; END IF;
+  RAISE NOTICE 'OK 26  el INSERT directo pasa por el MISMO motor: sus números se recalculan';
 
-    -- ── 27 · Y el estado, el proyecto y el cobro también se corrigen ─────────
-    IF reg.estado <> 'pendiente' OR reg.monto_pagado IS NOT NULL OR reg.fecha_pago IS NOT NULL THEN
-      RAISE EXCEPTION '27: el INSERT directo se fabricó un recibo pagado (% / % / %)',
-        reg.estado, reg.monto_pagado, reg.fecha_pago; END IF;
-    IF reg.project_id <> P1 OR reg.cliente_id <> CLI1 THEN
-      RAISE EXCEPTION '27: el INSERT directo contabilizó la lectura en otro proyecto/cliente'; END IF;
-    IF reg.origen <> 'directo' THEN
-      RAISE EXCEPTION '27: la fila del INSERT directo no quedó marcada como tal'; END IF;
-    RAISE NOTICE 'OK 27  estado, proyecto y cliente del INSERT directo los reescribe el servidor';
-  END IF;
+  -- ── 27 · Y el estado, el proyecto y el cobro también se corrigen ─────────
+  IF reg.estado <> 'pendiente' OR reg.monto_pagado IS NOT NULL OR reg.fecha_pago IS NOT NULL THEN
+    RAISE EXCEPTION '27: el INSERT directo se fabricó un recibo pagado (% / % / %)',
+      reg.estado, reg.monto_pagado, reg.fecha_pago; END IF;
+  IF reg.project_id <> P1 OR reg.cliente_id <> CLI1 THEN
+    RAISE EXCEPTION '27: el INSERT directo contabilizó la lectura en otro proyecto/cliente'; END IF;
+  IF reg.origen <> 'directo' THEN
+    RAISE EXCEPTION '27: la fila del INSERT directo no quedó marcada como tal'; END IF;
+  RAISE NOTICE 'OK 27  estado, proyecto y cliente del INSERT directo los reescribe el servidor';
 
   -- ── 27b · `origen` sólo toma sus dos valores, y sin CHECK que lo imponga ──
   -- La columna no lleva constraint a propósito (no se puede tocar el grupo
@@ -418,6 +376,29 @@ BEGIN
   IF reg.gps <> '{"lat":14.60271,"lng":-90.51328}'::jsonb THEN
     RAISE EXCEPTION '30: el GPS no se normalizó: %', reg.gps; END IF;
   RAISE NOTICE 'OK 30  el GPS se normaliza a {lat,lng} o no se guarda; la lectura no se pierde';
+END $$;
+
+-- ── 30b · Fuera de postgres, el INSERT directo está cerrado ───────────────
+-- Desde 2026-12-01 la vía directa sólo sigue abierta para las sesiones de
+-- postgres (20261231001000): migraciones de datos, backfills y estas mismas
+-- suites, que por eso pudieron ejercer el recálculo en 26-27. El navegador entra
+-- por PostgREST con session_user `authenticator`. Aquí se cambia la SESIÓN, no
+-- sólo el rol, porque el trigger es SECURITY DEFINER y mira `session_user`.
+-- 42501 es también el código de un GRANT que falta: se exige el mensaje del
+-- corte para no confundir una cosa con la otra.
+SET SESSION AUTHORIZATION authenticated;
+DO $$
+BEGIN
+  INSERT INTO public.registros (contador_id, cliente_nombre, fecha, lectura_actual)
+  VALUES ('c0000000-0000-0000-0000-000000000001', 'Desde el navegador', now(), 999);
+  RAISE EXCEPTION '30b: una sesión que no es de postgres insertó directo en registros';
+EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM !~ 'cerrado desde 2026-12-01' THEN
+    RAISE EXCEPTION '30b: el INSERT se rechazó, pero no por el corte: %', SQLERRM; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+DO $$ BEGIN
+  RAISE NOTICE 'OK 30b fuera de postgres, el INSERT directo choca con el corte del 2026-12-01';
 END $$;
 
 -- ── 31 · Concurrencia REAL: dos capturas del mismo contador se serializan ──

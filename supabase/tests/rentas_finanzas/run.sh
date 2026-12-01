@@ -175,8 +175,8 @@ psql -q -v ON_ERROR_STOP=1 -d rent -c "UPDATE public.rentas_liquidaciones SET ca
 aplicar rent "$CANCELA"
 rm -f "$MUTC"
 
-echo "── 3f · horario de entrada y salida de la propiedad (20261231001000), DOS veces ──"
-HORARIO="$MIGS/20261231001000_rentas_propiedades_horario.sql"
+echo "── 3f · horario de entrada y salida de la propiedad (20261231001100), DOS veces ──"
+HORARIO="$MIGS/20261231001100_rentas_propiedades_horario.sql"
 aplicar rent "$HORARIO"
 H1=$(huella rent)
 aplicar rent "$HORARIO"
