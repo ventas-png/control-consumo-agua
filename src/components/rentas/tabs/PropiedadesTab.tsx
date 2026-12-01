@@ -17,6 +17,7 @@ import { EmptyState } from '../../shared/EmptyState'
 import { FilterChips } from '../../shared/FilterChips'
 import { StatusBadge } from '../../shared/StatusBadge'
 import type { PermisosModulo } from '../RentasSection'
+import { HoraSelect } from '../../shared/HoraSelect'
 import { TONO_OCUPACION, accionesFila, barraFiltros, campo, encabezadoTab, etiqueta, fila, rejilla, td, tenue, th, thead } from '../ui'
 
 interface Props {
@@ -40,6 +41,7 @@ interface Form {
   propietario_nombre: string; propietario_telefono: string; propietario_email: string
   habitaciones: string; banos: string; capacidad: string; area_m2: string
   tarifa_base: string; comision_pct: string; notas: string
+  hora_check_in: string; hora_check_out: string
 }
 
 const txt = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -55,6 +57,7 @@ function formDe(p?: PropiedadRenta): Form {
     propietario_email: txt(p?.propietario_email),
     habitaciones: txt(p?.habitaciones), banos: txt(p?.banos), capacidad: txt(p?.capacidad), area_m2: txt(p?.area_m2),
     tarifa_base: txt(p?.tarifa_base), comision_pct: txt(p?.comision_pct), notas: txt(p?.notas),
+    hora_check_in: txt(p?.hora_check_in).slice(0, 5), hora_check_out: txt(p?.hora_check_out).slice(0, 5),
   }
 }
 
@@ -146,6 +149,9 @@ export default function PropiedadesTab({
       habitaciones: numeros.habitaciones as number | null, banos: numeros.banos as number | null,
       capacidad: numeros.capacidad as number | null, area_m2: numeros.area_m2 as number | null,
       tarifa_base: numeros.tarifa_base as number | null, comision_pct: numeros.comision_pct as number | null,
+      // El horario de check-in/out sólo aplica a corto plazo.
+      hora_check_in: form.tipo_renta === 'corto_plazo' ? nulo(form.hora_check_in) : null,
+      hora_check_out: form.tipo_renta === 'corto_plazo' ? nulo(form.hora_check_out) : null,
       notas: nulo(form.notas),
     }
     try {
@@ -390,6 +396,19 @@ export default function PropiedadesTab({
                 <input id="rp-comision" type="text" inputMode="decimal" value={form.comision_pct} onChange={e => set('comision_pct', e.target.value)} style={campo} />
               </div>
             </div>
+            {form.tipo_renta === 'corto_plazo' && (
+              <div style={rejilla(260)}>
+                <div>
+                  <label htmlFor="rp-checkin" style={etiqueta}>Hora de check-in</label>
+                  <HoraSelect id="rp-checkin" label="Hora de check-in" value={form.hora_check_in} onChange={v => set('hora_check_in', v)} style={campo} />
+                </div>
+                <div>
+                  <label htmlFor="rp-checkout" style={etiqueta}>Hora de check-out</label>
+                  <HoraSelect id="rp-checkout" label="Hora de check-out" value={form.hora_check_out} onChange={v => set('hora_check_out', v)} style={campo} />
+                </div>
+                <p style={{ ...tenue, margin: 0, gridColumn: '1 / -1' }}>Se preseleccionan como hora estimada de llegada y de salida al registrar una reserva.</p>
+              </div>
+            )}
             <div style={rejilla(200)}>
               <div>
                 <label htmlFor="rp-prop" style={etiqueta}>Propietario</label>

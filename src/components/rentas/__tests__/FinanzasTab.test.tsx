@@ -104,7 +104,7 @@ describe('el mes de una propiedad', () => {
     abrir()
     const estado = screen.getByRole('region', { name: 'Estado del propietario' })
     expect(estado.textContent).toMatch(/Comisión de administración \(20%\)/)
-    expect(estado.textContent).toMatch(/A pagar al propietario.*50[.,]00/)
+    expect(estado.textContent).toMatch(/Acreditación a recibir en cuenta.*50[.,]00/)
     expect(screen.getByRole('region', { name: 'Ocupación del mes' }).textContent).toMatch(/2 noches ocupadas/)
     expect(within(screen.getByRole('region', { name: 'Gastos del mes' })).getByText('Limpieza de salida')).toBeTruthy()
   })
@@ -135,19 +135,34 @@ describe('el mes de una propiedad', () => {
 })
 
 describe('contenido del PDF', () => {
-  it('reservas del mes con sus columnas, gastos del propietario y la liquidación', () => {
+  it('lo mismo que la pantalla: mosaicos, ocupación, ingresos, estado de cuenta, reservas y gastos', () => {
     const resumen = resumenMes({ propiedad: propiedades[0], mes: '2026-02', reservas, contratos: [], gastos, conceptos, liquidaciones })
-    const c = contenidoEstadoMensual({ propiedad: propiedades[0], resumen, reservas, liquidaciones, conceptos, gastos, moneda: 'USD' })
+    const c = contenidoEstadoMensual({ propiedad: propiedades[0], proyecto: 'Edificio SQ', resumen, reservas, liquidaciones, conceptos, gastos, moneda: 'USD', emitido: '2026-03-01' })
     expect(c.subtitulo).toBe('Apto 1D SQ · febrero de 2026')
-    expect(c.cabecera).toContainEqual(['Propietario', 'Doña Marta'])
-    expect(c.reservas.encabezado).toEqual(['Entrada', 'Noches', 'Reserva', 'Huésp.', 'Tarifa de la habitación', '− Descuentos aplicados', 'Total recibido'])
-    expect(c.reservas.filas).toHaveLength(1)
-    expect(c.reservas.filas[0].slice(1, 4)).toEqual(['2', 'HM34', '2'])
+    expect(c.lugar).toBe('Edificio SQ · febrero de 2026')
+    expect(c.propietario).toBe('Doña Marta')
+    expect(c.kpis.map(k => k.etiqueta)).toEqual(['Ocupación', 'Estadías', 'Acreditación del mes', 'Acreditación a recibir en cuenta'])
+    expect(c.kpis[3].valor).toMatch(/50[.,]00/)
+    expect(c.ocupacion.filas[0]).toEqual(['Estadías recibidas', '1'])
+    expect(c.ingresos.filas).toEqual([
+      { nombre: 'Tarifa de la habitación', monto: 100, resta: false },
+      { nombre: 'Descuentos aplicados', monto: 10, resta: true },
+    ])
+    expect(c.estado.filas.map(l => l[0])).toEqual(['Acreditación del mes', '− Comisión de administración (20%)', '− Gastos a su cargo'])
+    expect(c.estado.total[0]).toBe('Acreditación a recibir en cuenta')
+    expect(c.estado.total[1]).toMatch(/50[.,]00/)
+    expect(c.reservas.encabezado).toEqual(['Entrada', 'Salida', 'Noches', 'Reserva', 'Huésp.', 'Pagado por el huésped', 'Total recibido'])
+    expect(c.reservas.filas[0].slice(2, 5)).toEqual(['2', 'HM34 · Ana', '2'])
+    expect(c.reservas.filas[0][5]).toMatch(/110[.,]00/)
     expect(c.reservas.filas[0][6]).toMatch(/90[.,]00/)
     expect(c.gastos).toHaveLength(1)
-    expect(c.liquidacion.map(l => l[0])).toEqual(['Acreditación del mes', expect.stringMatching(/Comisión de administración \(20% de /), '− Gastos a cargo del propietario'])
-    expect(c.aPagar[1]).toMatch(/50[.,]00/)
+    expect(c.emitido).toBe('01/03/2026')
     expect(c.archivo).toBe('estado_apto_1d_sq_2026-02.pdf')
+  })
+  it('sin condominio dice «Propiedad independiente»', () => {
+    const resumen = resumenMes({ propiedad: propiedades[1], mes: '2026-02', reservas: [], contratos: [], gastos: [], conceptos, liquidaciones })
+    expect(contenidoEstadoMensual({ propiedad: propiedades[1], resumen, reservas: [], liquidaciones, conceptos, gastos: [], moneda: 'USD' }).lugar)
+      .toBe('Propiedad independiente · febrero de 2026')
   })
 })
 

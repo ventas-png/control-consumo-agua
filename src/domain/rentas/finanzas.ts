@@ -4,7 +4,7 @@
 // llevan por apartamento, calculada.
 import type {
   BloqueConceptoRenta, CargoGastoRenta, CategoriaGastoRenta, ConceptoRenta, ContratoRenta, GastoRenta,
-  ImportesRenta, LiquidacionRenta, PoliticaCancelacionRenta, PropiedadRenta, ReservaUnificada,
+  ImportesRenta, LiquidacionRenta, PoliticaCancelacionRenta, PropiedadRenta, ReservaUnificada, TipoCancelacionRenta,
 } from '../../types'
 import { MONEDAS_ISO } from '../../lib/monedas'
 import { diasEntre } from './logica'
@@ -162,6 +162,74 @@ export function calendarioMes(mes: string, reservas: ReservaUnificada[]): DiaCal
   return dias
 }
 
+// ── Cancelaciones ───────────────────────────────────────────────────────────
+export const TIPOS_CANCELACION: readonly TipoCancelacionRenta[] = ['penalizacion', 'reembolso_parcial', 'reembolso_total']
+export const TIPO_CANCELACION_LABEL: Record<TipoCancelacionRenta, string> = {
+  penalizacion: 'Se cobró penalización',
+  reembolso_parcial: 'Devolución parcial',
+  reembolso_total: 'Devolución total',
+}
+export const TIPO_CANCELACION_AYUDA: Record<TipoCancelacionRenta, string> = {
+  penalizacion: 'Se retuvo un monto como penalización: indica cuánto queda a favor (puede ser todo lo cobrado).',
+  reembolso_parcial: 'Se le devolvió una parte al huésped: indica cuánto se devolvió.',
+  reembolso_total: 'Se le devolvió todo al huésped: no se acredita nada.',
+}
+
+/** Lo que se registró al cancelar: cuánto queda a favor y, en un reembolso parcial, cuánto se devolvió. */
+export interface DatosCancelacion {
+  tipo: TipoCancelacionRenta
+  ingreso: number
+  devuelto: number | null
+}
+
+export function cancelacionDe(l: Pick<LiquidacionRenta, 'cancelacion_tipo' | 'cancelacion_ingreso' | 'cancelacion_devuelto'> | undefined): DatosCancelacion | null {
+  if (!l?.cancelacion_tipo) return null
+  return {
+    tipo: l.cancelacion_tipo,
+    ingreso: l.cancelacion_tipo === 'reembolso_total' ? 0 : Number(l.cancelacion_ingreso ?? 0),
+    devuelto: l.cancelacion_tipo === 'reembolso_parcial' ? Number(l.cancelacion_devuelto ?? 0) : null,
+  }
+}
+
+/** Lo que se le cobró a la reserva: «Total recibido» del desglose o, sin él, su monto total. */
+export function totalCobradoReserva(
+  r: Pick<ReservaUnificada, 'monto_total'>, importes: ImportesRenta | undefined, conceptos: ConceptoRenta[],
+): number | null {
+  if (tieneDesglose(importes)) return totalesDesglose(conceptos, importes).anfitrion
+  return r.monto_total
+}
+
+/**
+ * Convierte lo que escribe el operario en los datos a guardar, o el motivo por el que no se puede.
+ * En un reembolso parcial lo que queda a favor es lo cobrado menos lo devuelto; si la reserva no
+ * tiene total conocido, el operario lo indica.
+ */
+export function datosDeCancelacion(
+  tipo: TipoCancelacionRenta, textos: { ingreso: string; devuelto: string }, totalCobrado: number | null,
+): { ok: true; datos: DatosCancelacion } | { ok: false; error: string } {
+  const leer = (t: string) => {
+    const limpio = t.trim().replace(/\s/g, '').replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '')
+    if (limpio === '') return null
+    const n = Number(limpio)
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined
+  }
+  if (tipo === 'reembolso_total') return { ok: true, datos: { tipo, ingreso: 0, devuelto: null } }
+  if (tipo === 'penalizacion') {
+    const ingreso = leer(textos.ingreso)
+    if (ingreso === undefined || ingreso === null) return { ok: false, error: 'Indica cuánto queda a favor (puede ser 0).' }
+    return { ok: true, datos: { tipo, ingreso, devuelto: null } }
+  }
+  const devuelto = leer(textos.devuelto)
+  if (devuelto === undefined || devuelto === null || devuelto <= 0) return { ok: false, error: 'Indica cuánto se le devolvió al huésped.' }
+  if (totalCobrado !== null) {
+    if (devuelto > totalCobrado) return { ok: false, error: 'Lo devuelto no puede ser más que lo cobrado; si se devolvió todo, elige «Devolución total».' }
+    return { ok: true, datos: { tipo, ingreso: Math.round((totalCobrado - devuelto) * 100) / 100, devuelto } }
+  }
+  const ingreso = leer(textos.ingreso)
+  if (ingreso === undefined || ingreso === null) return { ok: false, error: 'La reserva no tiene total: indica también cuánto queda a favor.' }
+  return { ok: true, datos: { tipo, ingreso, devuelto } }
+}
+
 export interface ResumenMes {
   mes: string
   dias: number
@@ -181,7 +249,7 @@ export interface ResumenMes {
   acreditadoReservas: number
   /** Renta de los contratos que cubren algún día del mes. */
   rentaContratos: number
-  /** acreditadoReservas + rentaContratos: la «Acreditación del mes». */
+  /** acreditadoReservas + rentaContratos + ingresoCancelaciones: la «Acreditación del mes». */
   acreditado: number
   baseComision: number
   comisionPct: number
@@ -196,6 +264,12 @@ export interface ResumenMes {
   utilidad: number
   /** Estadías del mes sin desglose: suman su «monto total» tal cual. */
   reservasSinDesglose: number
+  /** Reservas canceladas cuya entrada caía en el mes. */
+  cancelaciones: number
+  /** Lo que quedó a favor por cancelaciones (penalizaciones y reembolsos parciales); ya va en `acreditado`. */
+  ingresoCancelaciones: number
+  /** Canceladas del mes sin registrar qué pasó con el dinero: no suman nada. */
+  cancelacionesSinRegistrar: number
   /** Moneda en la que están todos los montos de este resumen. */
   moneda: string
   /** Otras monedas con montos en el mes (reservas, contratos o gastos) que este resumen NO suma. */
@@ -235,8 +309,21 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
   let noches = 0, estadias = 0, personas = 0, sinDesglose = 0
   let totalHuesped = 0, acreditadoReservas = 0, base = 0
 
+  let cancelaciones = 0, ingresoCancelaciones = 0, cancelacionesSinRegistrar = 0
   for (const r of reservas) {
-    if (r.estado === 'cancelada') continue
+    if (r.estado === 'cancelada') {
+      // Cuenta en el mes en que iba a entrar, como el resto del dinero de una reserva.
+      if (r.fecha_entrada.slice(0, 7) !== mes) continue
+      cancelaciones += 1
+      const c = cancelacionDe(liquidaciones.get(claveReserva(r)))
+      if (!c) { cancelacionesSinRegistrar += 1; continue }
+      const suMoneda = monedaDeReserva(r, liquidaciones)
+      if (suMoneda !== moneda) { if (c.ingreso !== 0) otras.add(suMoneda); continue }
+      ingresoCancelaciones += c.ingreso
+      // Lo que queda a favor es ingreso de la propiedad: lleva comisión como una estadía.
+      base += c.ingreso
+      continue
+    }
     noches += nochesEnMes(r.fecha_entrada, r.fecha_salida, mes)
     if (r.fecha_entrada.slice(0, 7) !== mes) continue
     estadias += 1
@@ -286,7 +373,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
   }
 
   const nochesOcupadas = Math.min(dias, noches + diasContrato)
-  const acreditado = r2(acreditadoReservas + rentaContratos)
+  const acreditado = r2(acreditadoReservas + rentaContratos + ingresoCancelaciones)
   const comisionPct = propiedad.comision_pct ?? 0
   const comision = r2(Math.max(0, base) * comisionPct / 100)
   return {
@@ -305,6 +392,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     ingresoAdministradora: r2(comision - gastosAdministradora),
     utilidad: r2(acreditado - gastosPropietario - gastosAdministradora),
     reservasSinDesglose: sinDesglose,
+    cancelaciones, ingresoCancelaciones: r2(ingresoCancelaciones), cancelacionesSinRegistrar,
     moneda, otrasMonedas: [...otras].sort(),
   }
 }
@@ -320,7 +408,7 @@ export interface FilaCartera { propiedad: PropiedadRenta; resumen: ResumenMes }
 export function resumenCarteraMes(
   propiedades: PropiedadRenta[], mes: string, reservas: ReservaUnificada[], contratos: ContratoRenta[],
   gastos: GastoRenta[], conceptos: ConceptoRenta[], liquidaciones: Map<string, LiquidacionRenta>, moneda: string = MONEDA_DEFECTO,
-): { filas: FilaCartera[]; otrasMonedas: string[]; total: Pick<ResumenMes, 'dias' | 'nochesOcupadas' | 'ocupacionPct' | 'estadias' | 'acreditado' | 'comision' | 'gastosPropietario' | 'gastosAdministradora' | 'pagoPropietario' | 'ingresoAdministradora'> } {
+): { filas: FilaCartera[]; otrasMonedas: string[]; total: Pick<ResumenMes, 'dias' | 'nochesOcupadas' | 'ocupacionPct' | 'estadias' | 'acreditado' | 'comision' | 'gastosPropietario' | 'gastosAdministradora' | 'pagoPropietario' | 'ingresoAdministradora' | 'cancelaciones' | 'ingresoCancelaciones'> } {
   const filas = propiedades.map(propiedad => ({
     propiedad,
     resumen: resumenMes({
@@ -343,6 +431,7 @@ export function resumenCarteraMes(
       estadias: suma(r => r.estadias), acreditado: suma(r => r.acreditado), comision: suma(r => r.comision),
       gastosPropietario: suma(r => r.gastosPropietario), gastosAdministradora: suma(r => r.gastosAdministradora),
       pagoPropietario: suma(r => r.pagoPropietario), ingresoAdministradora: suma(r => r.ingresoAdministradora),
+      cancelaciones: filas.reduce((a, x) => a + x.resumen.cancelaciones, 0), ingresoCancelaciones: suma(r => r.ingresoCancelaciones),
     },
   }
 }
@@ -387,6 +476,9 @@ export interface PuntoTendencia {
   /** Gastos a cargo del propietario + los que absorbe la administradora. */
   gastos: number
   pagoPropietario: number
+  cancelaciones: number
+  /** Ya incluido en `acreditado`. */
+  ingresoCancelaciones: number
   /** Acreditado por noche ocupada; null si el mes no tuvo noches ocupadas. */
   ingresoPorNoche: number | null
 }
@@ -409,7 +501,7 @@ export function tendenciaMeses(
     puntos.push({
       mes, dias: t.dias, nochesOcupadas: t.nochesOcupadas, ocupacionPct: t.ocupacionPct, estadias: t.estadias,
       acreditado: t.acreditado, comision: t.comision, gastos: r2(t.gastosPropietario + t.gastosAdministradora),
-      pagoPropietario: t.pagoPropietario,
+      pagoPropietario: t.pagoPropietario, cancelaciones: t.cancelaciones, ingresoCancelaciones: t.ingresoCancelaciones,
       ingresoPorNoche: t.nochesOcupadas > 0 ? r2(t.acreditado / t.nochesOcupadas) : null,
     })
   }

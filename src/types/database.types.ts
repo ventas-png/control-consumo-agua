@@ -19901,6 +19901,9 @@ export type Database = {
       }
       rentas_liquidaciones: {
         Row: {
+          cancelacion_devuelto: number | null
+          cancelacion_ingreso: number | null
+          cancelacion_tipo: string | null
           company_id: string
           creado_por: string | null
           created_at: string
@@ -19913,6 +19916,9 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          cancelacion_devuelto?: number | null
+          cancelacion_ingreso?: number | null
+          cancelacion_tipo?: string | null
           company_id: string
           creado_por?: string | null
           created_at?: string
@@ -19925,6 +19931,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cancelacion_devuelto?: number | null
+          cancelacion_ingreso?: number | null
+          cancelacion_tipo?: string | null
           company_id?: string
           creado_por?: string | null
           created_at?: string
@@ -19980,6 +19989,8 @@ export type Database = {
           created_at: string
           direccion: string | null
           estado: string
+          hora_check_in: string | null
+          hora_check_out: string | null
           habitaciones: number | null
           id: string
           nombre: string
@@ -20006,6 +20017,8 @@ export type Database = {
           created_at?: string
           direccion?: string | null
           estado?: string
+          hora_check_in?: string | null
+          hora_check_out?: string | null
           habitaciones?: number | null
           id?: string
           nombre: string
@@ -20032,6 +20045,8 @@ export type Database = {
           created_at?: string
           direccion?: string | null
           estado?: string
+          hora_check_in?: string | null
+          hora_check_out?: string | null
           habitaciones?: number | null
           id?: string
           nombre?: string

@@ -116,12 +116,91 @@ describe('lista unificada', () => {
     expect(h.actualizar).toHaveBeenCalledWith({ reserva: expect.objectContaining({ id: 's1', origen: 'condominio' }), datos: { estado: 'en_curso' } })
   })
 
-  it('cancelar pide confirmación; si se rechaza no se escribe', async () => {
-    h.confirm.mockResolvedValueOnce({ isConfirmed: false })
-    montar()
+})
+
+describe('cancelar una reserva: qué pasó con el dinero', () => {
+  const cancelarDesdeLaFila = (lista = reservas) => {
+    montar(todos, lista)
     fireEvent.change(screen.getByRole('combobox', { name: 'Estado de la reserva de Ana Pérez' }), { target: { value: 'cancelada' } })
-    await waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1))
+    return screen.getByRole('dialog')
+  }
+
+  it('pide el resultado antes de cancelar; «Volver» no escribe nada', () => {
+    const d = cancelarDesdeLaFila()
+    expect(within(d).getByText('¿Qué pasó con el dinero de la reserva?')).toBeTruthy()
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Elige qué pasó con el dinero de la reserva' }))
+    fireEvent.click(within(d).getByRole('button', { name: 'Volver' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(h.actualizar).not.toHaveBeenCalled()
+  })
+
+  it('penalización: guarda lo que queda a favor junto con el estado', async () => {
+    const d = cancelarDesdeLaFila()
+    fireEvent.click(within(d).getByRole('radio', { name: /Se cobró penalización/ }))
+    fireEvent.change(within(d).getByLabelText('Monto que queda a favor (USD)'), { target: { value: '45,50' } })
+    expect(within(d).getByRole('status').textContent).toMatch(/45[.,]50.*ingreso por cancelación/)
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({
+      reserva: expect.objectContaining({ id: 'r1' }), datos: { estado: 'cancelada' },
+      propiedad: expect.objectContaining({ id: 'ind' }), cancelacion: { tipo: 'penalizacion', ingreso: 45.5, devuelto: null },
+    }))
+  })
+
+  it('devolución parcial: lo que queda a favor es lo cobrado menos lo devuelto', async () => {
+    const d = cancelarDesdeLaFila(reservas.map(x => (x.id === 'r1' ? { ...x, monto_total: 300 } : x)))
+    expect(within(d).getByText(/Se le cobró .*300/)).toBeTruthy()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución parcial/ }))
+    expect(within(d).queryByLabelText('Monto que queda a favor (USD)')).toBeNull()
+    fireEvent.change(within(d).getByLabelText('Monto devuelto al huésped (USD)'), { target: { value: '400' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Revisa la cancelación' }))
+    fireEvent.change(within(d).getByLabelText('Monto devuelto al huésped (USD)'), { target: { value: '120' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ cancelacion: { tipo: 'reembolso_parcial', ingreso: 180, devuelto: 120 } }))
+  })
+
+  it('devolución total: no se acredita nada', async () => {
+    const d = cancelarDesdeLaFila()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución total/ }))
+    expect(within(d).getByRole('status').textContent).toMatch(/No se acredita nada/)
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar reserva' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ cancelacion: { tipo: 'reembolso_total', ingreso: 0, devuelto: null } }))
+  })
+
+  it('la fila de una cancelada dice lo que quedó a favor; volver a otro estado borra lo registrado', async () => {
+    liquidaciones = new Map([['rentas:r1', { id: 'l1', company_id: 'c1', propiedad_id: 'ind', reserva_id: 'r1', reserva_str_id: null, moneda: 'USD', importes: {},
+      cancelacion_tipo: 'penalizacion', cancelacion_ingreso: 45.5, cancelacion_devuelto: null, created_at: '', updated_at: '' }]])
+    montar(todos, reservas.map(x => (x.id === 'r1' ? { ...x, estado: 'cancelada' as const } : x)))
+    expect(fila('Ana Pérez').textContent).toMatch(/Se cobró penalización · a favor/)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Estado de la reserva de Ana Pérez' }), { target: { value: 'confirmada' } })
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({ datos: { estado: 'confirmada' }, cancelacion: null }))
+  })
+
+  it('una cancelada sin registrar lo avisa en su fila', () => {
+    montar(todos, reservas.map(x => (x.id === 'r1' ? { ...x, estado: 'cancelada' as const } : x)))
+    expect(fila('Ana Pérez').textContent).toMatch(/falta registrar el dinero/)
+  })
+
+  it('en el formulario: al elegir «Cancelada» aparecen las opciones y son obligatorias', async () => {
+    montar()
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).queryByText('¿Qué pasó con el dinero de la reserva?')).toBeNull()
+    fireEvent.change(within(d).getByLabelText('Estado'), { target: { value: 'cancelada' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Indica qué pasó con el dinero de la reserva cancelada' }))
+    expect(h.actualizar).not.toHaveBeenCalled()
+    fireEvent.click(within(d).getByRole('radio', { name: /Devolución total/ }))
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
+    expect(h.actualizar).toHaveBeenCalledWith(expect.objectContaining({
+      datos: expect.objectContaining({ estado: 'cancelada' }), cancelacion: { tipo: 'reembolso_total', ingreso: 0, devuelto: null },
+    }))
   })
 })
 
@@ -435,3 +514,61 @@ describe('propiedad independiente: fotos y grupo en el bucket de Rentas', () => 
     expect(g.retirar).toHaveBeenCalledWith([])
   })
 })
+
+describe('horario de la propiedad y desglose', () => {
+  const conHorarios = propiedades.map(p => p.id === 'ind' ? { ...p, hora_check_in: '15:00:00', hora_check_out: '11:00:00' }
+    : p.id === 'enl' ? { ...p, hora_check_in: '16:00:00', hora_check_out: '10:00:00' } : p)
+  const montarCon = () => render(
+    <MemoryRouter>
+      <ReservasTab propiedades={conHorarios} reservas={reservas} proyectos={proyectos} conceptos={conceptos} liquidaciones={liquidaciones}
+        companyId="c1" hoy="2026-11-16" permisos={todos} />
+    </MemoryRouter>,
+  )
+  const hora = (d: HTMLElement, etiqueta: string) => (within(d).getByRole('combobox', { name: `${etiqueta}: hora` }) as HTMLSelectElement).value
+  const ampm = (d: HTMLElement, etiqueta: string) => (within(d).getByRole('combobox', { name: `${etiqueta}: a. m. o p. m.` }) as HTMLSelectElement).value
+
+  it('una reserva nueva preselecciona el check-in y el check-out de la propiedad elegida', async () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    const d = screen.getByRole('dialog')
+    expect(hora(d, 'Hora estimada de llegada')).toBe('')
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'ind' } })
+    expect([hora(d, 'Hora estimada de llegada'), ampm(d, 'Hora estimada de llegada')]).toEqual(['3', 'pm'])
+    expect([hora(d, 'Hora estimada de salida'), ampm(d, 'Hora estimada de salida')]).toEqual(['11', 'am'])
+    fireEvent.change(within(d).getByLabelText('Huésped *'), { target: { value: 'Eva' } })
+    fireEvent.change(within(d).getByLabelText('Entrada *'), { target: { value: '2027-02-02' } })
+    fireEvent.change(within(d).getByLabelText('Salida *'), { target: { value: '2027-02-03' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.crear).toHaveBeenCalledTimes(1))
+    expect(h.crear).toHaveBeenCalledWith(expect.objectContaining({
+      datos: expect.objectContaining({ hora_llegada_estimada: '15:00', hora_salida_estimada: '11:00' }),
+    }))
+  })
+
+  it('al cambiar de propiedad sigue su horario, pero respeta la hora que el operario cambió', () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    const d = screen.getByRole('dialog')
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'ind' } })
+    fireEvent.change(within(d).getByRole('combobox', { name: 'Hora estimada de llegada: hora' }), { target: { value: '6' } })
+    fireEvent.change(within(d).getByLabelText('Propiedad *'), { target: { value: 'enl' } })
+    expect([hora(d, 'Hora estimada de llegada'), ampm(d, 'Hora estimada de llegada')]).toEqual(['6', 'pm'])
+    expect([hora(d, 'Hora estimada de salida'), ampm(d, 'Hora estimada de salida')]).toEqual(['10', 'am'])
+  })
+
+  it('editar una reserva conserva sus horas aunque la propiedad tenga otro horario', () => {
+    montarCon()
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    expect(hora(screen.getByRole('dialog'), 'Hora estimada de llegada')).toBe('')
+  })
+
+  it('en una reserva nueva el desglose de cobro aparece abierto; al editar una sin desglose, cerrado', () => {
+    montarCon()
+    fireEvent.click(screen.getByRole('button', { name: '+ Nueva reserva' }))
+    expect((screen.getByText('Desglose de cobro').closest('details') as HTMLDetailsElement).open).toBe(true)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
+    expect((screen.getByText('Desglose de cobro').closest('details') as HTMLDetailsElement).open).toBe(false)
+  })
+})
+

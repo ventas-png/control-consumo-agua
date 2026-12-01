@@ -148,6 +148,43 @@ psql -q -v ON_ERROR_STOP=1 -d rent -c "DELETE FROM public.rentas_reservas WHERE 
 aplicar rent "$PAIS"
 rm -f "$MUTP"
 
+echo "── 3e · resultado de una cancelación (20261231001100), DOS veces ──"
+CANCELA="$MIGS/20261231001100_rentas_cancelacion.sql"
+aplicar rent "$CANCELA"
+H1=$(huella rent)
+aplicar rent "$CANCELA"
+H2=$(huella rent)
+[ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración de cancelación cambió el catálogo"; exit 1; }
+SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_cancelacion.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
+echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
+MUTC=$(mktemp)
+python3 - "$CANCELA" "$MUTC" <<'PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+pat = "OR (cancelacion_tipo = 'reembolso_total' AND cancelacion_ingreso IS NOT NULL AND cancelacion_ingreso = 0"
+assert s.count(pat) == 1
+open(sys.argv[2], 'w', encoding='utf-8').write(s.replace(pat, "OR (cancelacion_tipo = 'reembolso_total' AND cancelacion_ingreso IS NOT NULL"))
+PY
+psql -q -v ON_ERROR_STOP=1 -d rent -c "UPDATE public.rentas_liquidaciones SET cancelacion_tipo = NULL, cancelacion_ingreso = NULL, cancelacion_devuelto = NULL;" >/dev/null
+aplicar rent "$MUTC"
+if psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_cancelacion.sql" >/dev/null 2>&1; then
+  echo "❌ sin [reembolso total = sin ingreso] la suite sigue pasando"; exit 1
+fi
+echo "  OK    sin [reembolso total = sin ingreso] la suite falla"
+psql -q -v ON_ERROR_STOP=1 -d rent -c "UPDATE public.rentas_liquidaciones SET cancelacion_tipo = NULL, cancelacion_ingreso = NULL, cancelacion_devuelto = NULL;" >/dev/null
+aplicar rent "$CANCELA"
+rm -f "$MUTC"
+
+echo "── 3f · horario de entrada y salida de la propiedad (20261231001200), DOS veces ──"
+HORARIO="$MIGS/20261231001200_rentas_propiedades_horario.sql"
+aplicar rent "$HORARIO"
+H1=$(huella rent)
+aplicar rent "$HORARIO"
+H2=$(huella rent)
+[ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración de horario cambió el catálogo"; exit 1; }
+SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_horario.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
+echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
+
 echo "── 4/4 · mutantes: sin cada compuerta, la suite debe fallar ────────────"
 mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo
   grep -qF -- "$3" "$NUESTRA" || { echo "❌ el mutante «$2» no encuentra su línea en la migración: $3"; exit 1; }
