@@ -11,6 +11,41 @@ Registro de decisiones sobre los advisors de seguridad del proyecto `control-agu
 | `0028/0029` `anon … SECURITY DEFINER executable` | revocado `EXECUTE` de `anon` en 15 funciones (3 triggers + 4 de frontend + 8 de infra/worker) | `20260603120000_security_harden_function_grants.sql` (PR #324) |
 | `0028/0029` `anon … SECURITY DEFINER executable` — **sólo en reconstrucciones** | producción ya las tenía cerradas a mano, pero las migraciones no lo registraban: una Preview limpia (#856) nacía con SIETE funciones ejecutables por `anon`. Se declara la matriz de producción: `sso_lookup_domain` conserva `anon` (excepción de `security-guard.allowlist.json`), `buscar_cliente_para_onboarding` conserva `authenticated`, y las otras cinco quedan sólo para `service_role` | `20260911223000_declarar_acl_definer_expuestas_anon.sql`, verificada en `supabase/tests/acl_definer_expuestas_anon/` y en el replay de `supabase/tests/replay_acl_helpers/` |
 
+## Revisión del 2026-12-01 — 279 avisos, 11 cerrados
+
+Estado del Security Advisor de producción ese día: 4 `0011`, 1 `0028` y 274
+`0029`. Se cruzó cada función marcada con el catálogo vivo (policies, vistas,
+CHECK, DEFAULT, índices, cron y cuerpos de función) y con `src/` y
+`supabase/functions/`.
+
+**Cerrados por `20261231001300_security_advisors_search_path_y_acl_internas.sql` (11):**
+
+- `0011` × 4 — `search_path` fijo en `conta_normalizar_moneda`,
+  `limpieza_tarea_trabajada`, `recepcion_llamada_de_cliente` y
+  `rbac_install_company_policies`. Esta última además deja de ser ejecutable
+  por `PUBLIC`/`anon`/`authenticated`: es una utilidad de migraciones.
+- `0029` × 7 — sin `EXECUTE` para `authenticated`: `conta_anio_cerrado`,
+  `conta_periodo_cerrado`, `conta_cuenta_para`, `conta_tasa_vigente`,
+  `gasto_tiene_asiento`, `sincronizar_estado_personal` y
+  `fn_notificar_anuncio_comunidad`. Sólo las llaman otras SECURITY DEFINER o un
+  trigger.
+
+**Quedan 268, por diseño:**
+
+| Grupo | Cuántas | Por qué necesitan el grant |
+|---|---|---|
+| RPC que llama la aplicación | 195 | Son la puerta de entrada; la autorización vive dentro (ver abajo). |
+| Helpers usados en policies o vistas | 52 | Se evalúan como parte de la consulta del propio rol. |
+| Llamadas desde funciones o triggers SECURITY INVOKER | 9 | Corren con los permisos del usuario: `agua_fuente_de_mi_empresa`, `agua_lectura_por_idempotencia`, `agua_lecturas_inconsistencias`, `company_is_active`, `compras_import_cuenta`, `plantillas_puede_editar`, `rrhh_cargo_valido`, `rrhh_turno_valido`, `rutina_bloquear_si_nueva`. |
+| ACL fijada por otra migración y su prueba | 11 | `assert_company_scope` (la ejercita `fail_open_sin_perfil`), `get_my_user_id` y `has_admin_company_access` (matriz de `20260910000150`), `conta_anular_anticipo`, `conta_anular_cobro_cargo` y `conta_revertir_aplicacion_saldo_favor` («authenticated sí» en `conta_saldos_favor` y `conta_cobros_cargos`), `conta_borrador_tc_asignar_periodo`, `conta_borradores_sin_conversion` y `conta_reprocesar_diferenciales_cambiarios` (RPC de operación con su suite), `compras_resolver_cuenta_linea` y `recepcion_pieza_existe`. |
+| `0028` `sso_lookup_domain` | 1 | La pantalla de login la llama antes de iniciar sesión; sólo anuncia dominios verificados. |
+
+**Pendiente, fuera del alcance del lint.** `company_write_enabled`,
+`conta_moneda_base` y `conta_tasa_entre` responden sobre la empresa que se les
+pase sin comprobar pertenencia (dato de bajo riesgo). No se les puede quitar el
+grant —las usan triggers SECURITY INVOKER—; cerrarlo exige un guard en el
+cuerpo. `buscar_cliente_para_onboarding` no limita intentos.
+
 ## Excepciones aceptadas (no se accionan, con justificación)
 
 ### `0014` `extension_in_public` — `pg_net`
