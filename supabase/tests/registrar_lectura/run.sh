@@ -55,6 +55,8 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
 MIG_RPC="$RAIZ/supabase/migrations/20260910000200_registrar_lectura_autoritativa.sql"
+# El corte del INSERT directo (2026-12-01) exime a las sesiones de postgres.
+MIG_EXIME="$RAIZ/supabase/migrations/20261231001000_registros_corte_exime_postgres.sql"
 MIG_REP="$RAIZ/supabase/migrations/20260910000300_reporte_inconsistencias_lecturas.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
@@ -110,7 +112,7 @@ psql -q -d lecturas -c "
 echo "  OK    2 empresas · 3 proyectos · 5 cuentas · 7 contadores · 4 tarifas"
 
 echo "── 2/3 · las dos migraciones, aplicadas DOS veces (idempotentes) ───────"
-for _ in 1 2; do aplicar "$MIG_RPC"; aplicar "$MIG_REP"; done
+for _ in 1 2; do aplicar "$MIG_RPC"; aplicar "$MIG_EXIME"; aplicar "$MIG_REP"; done
 echo "  OK    re-aplicar no falla"
 
 echo "── 3/3 · invariantes ───────────────────────────────────────────────────"

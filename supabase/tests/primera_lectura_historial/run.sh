@@ -18,6 +18,7 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
 LECT="$RAIZ/supabase/tests/registrar_lectura"
 MIG_RPC="$RAIZ/supabase/migrations/20260910000200_registrar_lectura_autoritativa.sql"
+MIG_EXIME="$RAIZ/supabase/migrations/20261231001000_registros_corte_exime_postgres.sql"
 NUESTRA="$RAIZ/supabase/migrations/20261215000000_agua_primera_lectura_fecha_del_historial.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
@@ -61,6 +62,7 @@ cd "$AQUI"
 base() {
   aplicar "$1" "$LECT/fixture.sql"
   aplicar "$1" "$MIG_RPC"
+  aplicar "$1" "$MIG_EXIME"
   aplicar "$1" "$AQUI/fixture-extra.sql"
 }
 

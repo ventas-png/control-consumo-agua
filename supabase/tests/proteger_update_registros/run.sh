@@ -67,6 +67,7 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
 MIG_DIR="$RAIZ/supabase/migrations"
 MIG_RPC="$MIG_DIR/20260910000200_registrar_lectura_autoritativa.sql"
+MIG_EXIME="$MIG_DIR/20261231001000_registros_corte_exime_postgres.sql"
 MIG_REP="$MIG_DIR/20260910000300_reporte_inconsistencias_lecturas.sql"
 MIG_UPD="$MIG_DIR/20260910235732_proteger_update_registros_y_cobro_autoritativo.sql"
 MIG_SER="$MIG_DIR/20260911031701_cerrar_exencion_definer_y_serializar_cobro.sql"
@@ -136,7 +137,7 @@ psql -q -d registros -c "
 echo "  OK    2 empresas · 3 proyectos · 7 cuentas · 7 contadores · IVA 12% · mora a 15 días"
 
 echo "── 2/3 · las cinco migraciones, aplicadas DOS veces (idempotentes) ─────"
-for _ in 1 2; do aplicar "$MIG_RPC"; aplicar "$MIG_REP"; aplicar "$MIG_UPD"; aplicar "$MIG_SER"; aplicar "$MIG_CON"; aplicar "$MIG_AUD"; done
+for _ in 1 2; do aplicar "$MIG_RPC"; aplicar "$MIG_EXIME"; aplicar "$MIG_REP"; aplicar "$MIG_UPD"; aplicar "$MIG_SER"; aplicar "$MIG_CON"; aplicar "$MIG_AUD"; done
 echo "  OK    re-aplicar no falla"
 
 echo "── 3/3 · invariantes ───────────────────────────────────────────────────"

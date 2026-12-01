@@ -378,6 +378,29 @@ BEGIN
   RAISE NOTICE 'OK 30  el GPS se normaliza a {lat,lng} o no se guarda; la lectura no se pierde';
 END $$;
 
+-- ── 30b · Fuera de postgres, el INSERT directo está cerrado ───────────────
+-- Desde 2026-12-01 la vía directa sólo sigue abierta para las sesiones de
+-- postgres (20261231001000): migraciones de datos, backfills y estas mismas
+-- suites, que por eso pudieron ejercer el recálculo en 26-27. El navegador entra
+-- por PostgREST con session_user `authenticator`. Aquí se cambia la SESIÓN, no
+-- sólo el rol, porque el trigger es SECURITY DEFINER y mira `session_user`.
+-- 42501 es también el código de un GRANT que falta: se exige el mensaje del
+-- corte para no confundir una cosa con la otra.
+SET SESSION AUTHORIZATION authenticated;
+DO $$
+BEGIN
+  INSERT INTO public.registros (contador_id, cliente_nombre, fecha, lectura_actual)
+  VALUES ('c0000000-0000-0000-0000-000000000001', 'Desde el navegador', now(), 999);
+  RAISE EXCEPTION '30b: una sesión que no es de postgres insertó directo en registros';
+EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM !~ 'cerrado desde 2026-12-01' THEN
+    RAISE EXCEPTION '30b: el INSERT se rechazó, pero no por el corte: %', SQLERRM; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+DO $$ BEGIN
+  RAISE NOTICE 'OK 30b fuera de postgres, el INSERT directo choca con el corte del 2026-12-01';
+END $$;
+
 -- ── 31 · Concurrencia REAL: dos capturas del mismo contador se serializan ──
 -- El bloqueo cuelga del CONTADOR, no de una fila, y eso es lo que hay que
 -- probar: se ejerce sobre M-2 —que no tiene ninguna lectura— porque es
