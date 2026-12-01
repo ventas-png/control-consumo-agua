@@ -23,6 +23,7 @@ LECT="$RAIZ/supabase/tests/registrar_lectura"
 UPD="$RAIZ/supabase/tests/proteger_update_registros"
 MOTOR=(
   "$MIG_DIR/20260910000200_registrar_lectura_autoritativa.sql"
+  "$MIG_DIR/20261231001000_registros_corte_exime_postgres.sql"
   "$MIG_DIR/20260910000300_reporte_inconsistencias_lecturas.sql"
   "$MIG_DIR/20260910235732_proteger_update_registros_y_cobro_autoritativo.sql"
   "$MIG_DIR/20260911031701_cerrar_exencion_definer_y_serializar_cobro.sql"
