@@ -27271,7 +27271,9 @@ export type Database = {
         }[]
       }
       mis_unidades_ids: { Args: never; Returns: string[] }
+      mis_unidades_ids_con: { Args: { p_acceso: string }; Returns: string[] }
       mis_unidades_propietario_ids: { Args: never; Returns: string[] }
+      mis_unidades_sin_acceso: { Args: { p_acceso: string }; Returns: string[] }
       notif_encolar_in_app: {
         Args: {
           p_company_id: string

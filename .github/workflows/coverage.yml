@@ -1449,6 +1449,18 @@ jobs:
       - name: Acciones por permiso — casos especiales
         run: node supabase/tests/rls_acciones/run.mjs especiales
 
+      # 20261231002000: lo que el propietario quitó a un familiar o a su
+      # inquilino (unidad_residentes.accesos) también lo niega la base. Sobre la
+      # cadena completa y la fábrica de filas de rls_acciones: el hueco antes
+      # (la familia «sólo Mi unidad» lee, escribe y llama a todo), ocho personas
+      # × 36 objetos después (filas de veinte tablas, altas, edición y ocho RPC),
+      # ninguna política existente cambia, idempotente, la reversión vuelve a la
+      # huella de antes, y 28 mutantes (cada política sin crear, cada RPC con la
+      # membresía vieja). Como replay_acl_helpers, reconstruir.mjs localiza el
+      # binario y elige su propio puerto.
+      - name: Accesos por persona del portal — en la RLS y en las RPC
+        run: node supabase/tests/portal_accesos_rls/run.mjs
+
       # 20261104000650: el candado de plan (asambleas_digitales) de
       # puntos_asamblea y votos_asamblea buscaba la empresa en asambleas_digital
       # y rechazaba TODA alta, también la del admin de una empresa con la

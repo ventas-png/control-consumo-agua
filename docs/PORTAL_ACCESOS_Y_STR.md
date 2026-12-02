@@ -1,6 +1,8 @@
 # Portal del residente: qué ve cada persona y el estado mensual STR
 
-Migración `20261231001900_portal_accesos_por_miembro_y_str`. Reversa: `scripts/reversion-portal-accesos-str.sql`.
+Migraciones:
+- `20261231001900_portal_accesos_por_miembro_y_str`: la selección, las altas y el estado STR. Reversa: `scripts/reversion-portal-accesos-str.sql`.
+- `20261231002000_portal_accesos_en_rls`: la base niega lo que la selección quita. Reversa: `scripts/reversion-portal-accesos-rls.sql`.
 
 ## Qué resuelve
 
@@ -24,6 +26,34 @@ Migración `20261231001900_portal_accesos_por_miembro_y_str`. Reversa: `scripts/
 - Al **inquilino** nunca se le da `str`: es dinero del propietario (`PORTAL_ACCESO_STR_SOLO_FAMILIA`).
 - La **familia del inquilino** no ve más que el inquilino (`PORTAL_ACCESO_FUERA_DEL_INQUILINO`). Si al inquilino se le quita algo, también se le quita a su núcleo, y la RPC devuelve a cuántos ajustó.
 - La pantalla sólo ofrece lo que el propietario ve en la unidad: lo que la empresa apagó en el condominio o el plan no incluye no aparece. Al editar se conserva lo que la persona ya tenía y la pantalla no ofrece hoy.
+
+## La base niega lo que la selección quita (`20261231002000`)
+
+La selección no sólo oculta pestañas: lo que el propietario le quitó a una persona tampoco se lee ni se escribe por la API.
+
+- `mis_unidades_sin_acceso(acceso)` → las unidades donde quien entra es familiar o inquilino y su selección no incluye ese acceso. Está vacía para el propietario (por `unidades.cliente_id` o con fila `propietario`), para quien tiene `accesos` en `NULL`, para el personal y para anon. `mis_unidades_ids_con(acceso)` = `mis_unidades_ids()` menos esas.
+- **Una política `RESTRICTIVE` por tabla de pestaña**, `<tabla>_accesos_portal` (`FOR ALL TO authenticated`). Es una resta: no toca ninguna política existente. A quien no tiene una unidad vedada no le cambia nada.
+
+| Acceso | Tablas |
+| --- | --- |
+| `reservas` | `reservas_amenidades`, `prestamos_equipo` |
+| `cuenta` | `cuotas_condominio`, `avisos_cobro`, `recibos_digitales`, `historial_saldos_unidad`, `cargos_adicionales_unidad`, `recargos_mora`, `convenios_cuota_cond`, `planes_pago_condominio`, `cobranza_judicial`, `gestion_cobranza` |
+| `tickets` | `tickets_mantenimiento` (y `comentarios_ticket`, cuya política lee el ticket con la RLS de quien entra) |
+| `visitantes` | `visitantes`, `visitas_frecuentes` |
+| `paquetes` / `correspondencia` | `paquetes_recibidos`, según `clase` (y la vista `correspondencia_condominio` y las fotos de `recepcion-evidencias`, que leen la pieza con la RLS de quien entra) |
+| `anuncios` | `comunicados_condominio` (los dirigidos a la unidad) |
+| `mudanza` | `solicitud_mudanza_unidad` |
+| `mascotas` | `mascotas` |
+| `vehiculos` | `vehiculos_residentes` |
+
+- **Las RPC de cada sección** (`SECURITY DEFINER`, la RLS no las alcanza) piden la membresía con el acceso. Son:
+  - `portal_reservar_amenidad` y `portal_cancelar_reserva`
+  - `paquete_autorizar_salida` y `paquete_firmar_recepcion`
+  - `portal_reservar_mascota` y `portal_enviar_mascota`
+  - `portal_reservar_vehiculo` y `portal_enviar_vehiculo`
+
+  Se parchean en sitio, como `20261029000000`: el reemplazo se hace sólo si la llamada vieja aparece exactamente una vez. El post-vuelo exige que dueño, ACL, `SECURITY DEFINER` y `search_path` queden como estaban.
+- **El cobro con tarjeta** (`create-charge`, con `service_role`) aplica la misma regla en `residentePuedePagarCuota`: sin `cuenta` no se paga la cuota.
 
 ## Propuesta para el inquilino
 
@@ -67,6 +97,12 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
 ## Pruebas
 
 - `supabase/tests/portal_accesos_str/run.sh`: Postgres real, 51 comprobaciones como cada persona y 10 mutantes. Corre en `coverage.yml`.
+- `supabase/tests/portal_accesos_rls/run.mjs`: corre sobre la **cadena completa** de migraciones, con la fábrica de filas de `rls_acciones`. Comprueba:
+  - el hueco antes de la migración;
+  - 8 personas × 36 objetos: filas de 20 tablas, altas, edición y las 8 RPC;
+  - que ninguna política existente cambia y que la migración es idempotente;
+  - que la reversión vuelve a la huella de antes;
+  - 28 mutantes.
 - `src/__tests__/portalAccesosStrMigracion.test.ts`: guard estático (aislamiento de las RPC, sin contacto de huéspedes).
 - `src/lib/__tests__/portalAccesos.test.ts` y `portalStr.test.ts`: reglas puras y cálculo contra los datos de la suite.
 - Pantallas: `AccesosUnidadSection.test.tsx`, `PortalRentasTab.inquilino.test.tsx`, `StrClientPortal.test.tsx`, `shell.test.tsx` y `CondominiosClientPortal.modulos.test.tsx`.
@@ -75,10 +111,15 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
 
 1. **Primero la migración.** El front publicado hoy sigue funcionando con ella: las altas de 6 argumentos siguen ahí, y la columna y las claves nuevas no rompen lecturas por nombre.
 2. **Después el front.** El alta nueva siempre manda la selección (la RPC de 7 argumentos) y la pestaña STR llama a `portal_str_estado_mes`. Sin la migración, el alta fallaría y el botón STR no aparecería (`servicio_str` no llega).
-3. Refrescar la huella de producción (`scripts/schema-drift/`) y `database.types.ts`.
+3. `20261231002000` (la RLS) puede ir con la anterior o después; no depende del front. `create-charge` lee `unidad_residentes.accesos`: el despliegue de funciones ya espera a las migraciones del mismo commit.
+4. Refrescar la huella de producción (`scripts/schema-drift/`) y `database.types.ts`.
 
 ## Límites conocidos
 
-- La selección decide **qué secciones muestra el portal**. Las políticas de cada tabla siguen abriendo los datos de la unidad a toda membresía activa (`mis_unidades_ids`), como antes. Ocultar *Mi Cuenta* no impide leer las cuotas con la API.
+- Siguen abiertos a toda membresía activa, como antes:
+  - *Mi Unidad*: datos de la unidad y mensajes a la administración.
+  - Lo que no es de una pestaña delegable: solicitudes de renta, asambleas y los avisos generales del proyecto (`anuncios_comunidad`).
+- Quien registró una mascota o un vehículo puede darlo de baja aunque ya no tenga esa sección (`padron_puede_retirar`). El propietario también puede.
+- Lo que la **empresa** apagó en el condominio (`portal_tabs_ocultos`) sigue siendo sólo de pantalla, como antes.
 - El portal de **Agua** no cambia: es del titular de la cuenta y no se delega por persona.
 - El estado STR no cierra meses, igual que Finanzas. Si la administradora corrige una reserva, cambia también el mes pasado.
