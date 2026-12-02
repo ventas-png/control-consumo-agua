@@ -3,7 +3,7 @@ import type {
   ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
 } from '../../../types'
 import {
-  BLOQUE_TOTAL_LABEL, MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, calendarioMes, claveReserva, conceptosDeBloque, esMes, mesDesplazado,
+  BLOQUE_TOTAL_LABEL, MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, calendarioMes, claveReserva, conceptosDeBloque, esMes, etiquetaComisionPct, mesDesplazado,
   monedaDeReserva, nombreMes, resumenCarteraMes, resumenMes, tendenciaMeses, tieneDesglose, totalesDesglose,
 } from '../../../domain/rentas/finanzas'
 import { TIPO_RENTA_ICONO } from '../../../domain/rentas/logica'
@@ -218,7 +218,7 @@ export default function FinanzasTab({
                       {r.cancelaciones}{r.ingresoCancelaciones > 0 && <div style={tenue}>{$(r.ingresoCancelaciones)} a favor</div>}
                     </td>
                     <td data-label="Acreditado" style={{ ...td, ...num }}>{$(r.acreditado)}</td>
-                    <td data-label="Comisión" style={{ ...td, ...num }}>{r.comisionPct > 0 ? $(r.comision) : <span style={tenue}>sin %</span>}</td>
+                    <td data-label="Comisión" style={{ ...td, ...num }}>{r.comisionPct !== 0 ? $(r.comision) : <span style={tenue}>sin %</span>}</td>
                     <td data-label="Gastos" style={{ ...td, ...num }}>{$(r.gastosPropietario + r.gastosAdministradora)}</td>
                     <td data-label="Acreditación a recibir en cuenta" style={{ ...td, ...num, fontWeight: 600 }}>{$(r.pagoPropietario)}</td>
                     <td style={{ ...td, textAlign: 'right' }}>
@@ -254,15 +254,15 @@ export default function FinanzasTab({
                   <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye ingresos por cancelación</dt>
                   <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.ingresoCancelaciones)}</dd>
                 </>}
-                <dt>− Comisión de administración{detalle.resumen.comisionPct > 0 ? ` (${detalle.resumen.comisionPct}%)` : ''}</dt>
+                <dt>− Comisión de administración{etiquetaComisionPct(detalle.resumen.comisionPct)}</dt>
                 <dd style={{ margin: 0, ...num }}>{$(detalle.resumen.comision)}</dd>
                 <dt>− Gastos a su cargo</dt><dd style={{ margin: 0, ...num }}>{$(detalle.resumen.gastosPropietario)}</dd>
                 <dt style={{ borderTop: '1px solid var(--at-line)', paddingTop: '0.5rem', fontWeight: 700 }}>Acreditación a recibir en cuenta</dt>
                 <dd style={{ margin: 0, ...num, borderTop: '1px solid var(--at-line)', paddingTop: '0.5rem', fontWeight: 700 }}>{$(detalle.resumen.pagoPropietario)}</dd>
               </dl>
               <p style={{ ...tenue, margin: '0.75rem 0 0' }}>
-                {propiedad.comision_pct === null
-                  ? 'Esta propiedad no tiene porcentaje de comisión: defínelo en la pestaña Propiedades.'
+                {detalle.resumen.comisionPct === 0
+                  ? 'Esta propiedad no tiene comisión: registra su contrato de administración en Contratos o un % en Propiedades.'
                   : `La comisión se calcula sobre ${$(detalle.resumen.baseComision)} (los conceptos marcados «Comisión»).`}
                 {detalle.resumen.gastosAdministradora > 0 && ` La administradora absorbe ${$(detalle.resumen.gastosAdministradora)} en gastos: le quedan ${$(detalle.resumen.ingresoAdministradora)}.`}
               </p>

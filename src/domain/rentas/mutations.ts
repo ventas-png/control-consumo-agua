@@ -6,7 +6,7 @@ import type {
 import { supabase } from '../../lib/supabase'
 import { QueryError, runQuery } from '../queryFetch'
 import { removeMedia } from '../shared/storage'
-import { BUCKET_RENTAS_INVENTARIO } from '../shared/buckets'
+import { BUCKET_RENTAS_CONTRATOS, BUCKET_RENTAS_INVENTARIO } from '../shared/buckets'
 import { MONEDA_DEFECTO, type DatosCancelacion } from './finanzas'
 import { rentasKeys } from './keys'
 
@@ -75,6 +75,11 @@ export function useInventarioRentaMutations(companyId?: string) {
  */
 export function retirarFotosInventario(rutas: readonly string[]): void {
   if (rutas.length > 0) void removeMedia(BUCKET_RENTAS_INVENTARIO, [...rutas])
+}
+
+/** Retira PDF de contratos del bucket, DESPUÉS de guardar o borrar la fila (misma regla que las fotos). */
+export function retirarDocumentosContrato(rutas: readonly string[]): void {
+  if (rutas.length > 0) void removeMedia(BUCKET_RENTAS_CONTRATOS, [...rutas])
 }
 
 export function useGastosRentaMutations(companyId?: string) {

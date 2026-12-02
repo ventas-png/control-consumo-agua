@@ -393,7 +393,9 @@ export default function PropiedadesTab({
               </div>
               <div>
                 <label htmlFor="rp-comision" style={etiqueta}>Comisión de administración (%)</label>
-                <input id="rp-comision" type="text" inputMode="decimal" value={form.comision_pct} onChange={e => set('comision_pct', e.target.value)} style={campo} />
+                <input id="rp-comision" type="text" inputMode="decimal" value={form.comision_pct} onChange={e => set('comision_pct', e.target.value)} style={campo}
+                  aria-describedby="rp-comision-ayuda" />
+                <div id="rp-comision-ayuda" style={{ ...tenue, fontSize: '0.8rem' }}>Se usa cuando ningún contrato de administración cubre la fecha.</div>
               </div>
             </div>
             {form.tipo_renta === 'corto_plazo' && (

@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
 import {
-  calendarioMes, codigoDeConcepto, contratoCubreMes, diasDelMes, importesDeFormulario, liquidacionesPorReserva,
+  calendarioMes, codigoDeConcepto, comisionVigente, contratoCubreMes, etiquetaComisionPct, diasDelMes, importesDeFormulario, liquidacionesPorReserva,
   mesCorto, mesDesplazado, monedaDeReserva, resumenTendencia, tendenciaMeses, MONEDAS_RENTA, nochesEnMes, nombreMes, resumenCarteraMes, resumenMes, tieneDesglose, totalesDesglose,
 } from '../finanzas'
 
@@ -170,6 +170,62 @@ describe('contratos en el mes', () => {
       gastos: [], conceptos: [], liquidaciones: new Map(),
     })
     expect(r.nochesOcupadas).toBe(10)
+  })
+})
+
+describe('contrato de administración: la comisión por tramos de fechas', () => {
+  const admin = (extra: Partial<ContratoRenta> = {}): ContratoRenta => ({
+    id: 'a1', company_id: 'c1', propiedad_id: 'p1', inquilino_nombre: 'Propietaria', inquilino_identificacion: null, inquilino_telefono: null,
+    inquilino_email: null, fecha_inicio: '2026-01-01', fecha_fin: '2026-12-31', renta_mensual: 0, deposito: null, moneda: 'USD', dia_pago: null,
+    estado: 'vigente', notas: null, created_at: '', updated_at: '', tipo: 'administracion',
+    comision_tarifas: [{ desde: '2026-01-01', pct: 20 }, { desde: '2026-02-10', pct: 10 }], ...extra,
+  })
+  const base = (id: string) => totalesDesglose(CONCEPTOS, LIQUIDACIONES.find(l => l.reserva_id === id)?.importes).baseComision
+
+  it('el % que rige cada fecha: el tramo del contrato; fuera de él, el de la propiedad', () => {
+    const p = propiedad({ comision_pct: 15 })
+    expect(comisionVigente(p, [admin()], '2026-01-20')).toBe(20)
+    expect(comisionVigente(p, [admin()], '2026-02-10')).toBe(10)
+    expect(comisionVigente(p, [admin()], '2027-01-05')).toBe(15)
+    expect(comisionVigente(propiedad(), [admin()], '2025-12-31')).toBe(0)
+  })
+
+  it('uno cancelado no cuenta; uno finalizado sí, en las fechas que cubrió; con dos, manda el más reciente', () => {
+    const p = propiedad({ comision_pct: 15 })
+    expect(comisionVigente(p, [admin({ estado: 'cancelado' })], '2026-03-01')).toBe(15)
+    expect(comisionVigente(p, [admin({ estado: 'finalizado', fecha_fin: '2026-03-31' })], '2026-03-01')).toBe(10)
+    const nuevo = admin({ id: 'a2', fecha_inicio: '2026-06-01', fecha_fin: null, comision_tarifas: [{ desde: '2026-06-01', pct: 12 }] })
+    expect(comisionVigente(p, [admin(), nuevo], '2026-07-01')).toBe(12)
+    expect(comisionVigente(p, [admin({ propiedad_id: 'otra' })], '2026-03-01')).toBe(15)
+  })
+
+  it('cada reserva paga la comisión del tramo vigente en su fecha de ENTRADA; el mes dice «varias tasas»', () => {
+    const r = mes({ propiedad: propiedad({ comision_pct: 50 }), contratos: [admin()] })
+    const esperado = Math.round((
+      (base('HM34NRSTRH') + base('HMDYA2HFPF') + base('HM5K2YCFNQ')) * 20 / 100
+      + (base('HMWDKFWMPQ') + base('HM5S2ZQJ8N')) * 10 / 100) * 100) / 100
+    expect(r.comision).toBeCloseTo(esperado, 2)
+    expect(r.comisionPct).toBeNull()
+    expect(r.pagoPropietario).toBeCloseTo(r.acreditado - esperado, 2)
+    expect(etiquetaComisionPct(r.comisionPct)).toBe(' (varias tasas)')
+  })
+
+  it('con una sola tasa en el mes, la reporta; el contrato de administración no renta ni ocupa', () => {
+    const r = mes({ contratos: [admin({ comision_tarifas: [{ desde: '2026-01-01', pct: 18 }] })] })
+    expect(r.comisionPct).toBe(18)
+    expect(r.rentaContratos).toBe(0)
+    expect(r.nochesOcupadas).toBe(23)
+    expect(etiquetaComisionPct(18)).toBe(' (18%)')
+    expect(etiquetaComisionPct(0)).toBe('')
+  })
+
+  it('la renta de un arrendamiento paga el % que rige al empezar el mes', () => {
+    const arriendo: ContratoRenta = { ...admin({ id: 'k1', tipo: 'arrendamiento', comision_tarifas: null, renta_mensual: 1000, fecha_fin: null }) }
+    const r = resumenMes({
+      propiedad: propiedad({ tipo_renta: 'largo_plazo', comision_pct: 5 }), mes: '2026-03', reservas: [],
+      contratos: [arriendo, admin()], gastos: [], conceptos: CONCEPTOS, liquidaciones: new Map(),
+    })
+    expect(r).toMatchObject({ rentaContratos: 1000, comision: 100, comisionPct: 10 })
   })
 })
 

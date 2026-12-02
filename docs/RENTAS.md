@@ -241,3 +241,36 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
 - En una reserva nueva el «Desglose de cobro» aparece abierto.
 - La pestaña STR de Condominios todavía no usa este horario.
 
+
+## Contratos de administración y PDF del contrato (migración `20261231001600_rentas_contratos_administracion`)
+
+La pestaña **Contratos** lleva dos tipos (`rentas_contratos.tipo`):
+
+- **Arrendamiento**: lo de siempre. Un inquilino paga una renta mensual. No se admite en una propiedad de corto plazo.
+- **Administración**: el contrato de servicios con el **propietario**. Las columnas `inquilino_*` guardan sus datos. No lleva renta, depósito ni día de pago (`renta_mensual = 0` y los otros dos en `NULL`). Fija la **comisión por tramos de fechas** en `comision_tarifas`, con la forma `[{"desde": "AAAA-MM-DD", "pct": n}, …]`. Cada tramo rige desde su fecha hasta la del siguiente; el último, hasta el fin del contrato. Se admite en cualquier tipo de propiedad, también las de corto plazo.
+
+El `CHECK` (`rentas_tarifas_validas`) exige:
+
+- que el primer tramo empiece el día de inicio del contrato;
+- que las fechas vayan en orden estricto y no pasen del fin del contrato;
+- que el porcentaje esté entre 0 y 100.
+
+Para cambiar el inicio de un contrato hay que mover también el primer tramo; el formulario lo hace solo. Puede haber **un contrato vigente por propiedad y tipo**: una propiedad de largo plazo tiene a la vez su arrendamiento y su contrato de administración.
+
+**Cómo se aplica en Finanzas** (`comisionVigente`, `resumenMes`). Cada partida paga la comisión del tramo que rige en su fecha:
+
+- **Reserva**: su fecha de entrada.
+- **Ingreso por cancelación**: la fecha en que la reserva iba a entrar.
+- **Renta del mes**: el primer día del mes, o el inicio del arrendamiento si empezó después.
+
+Un contrato cancelado no cuenta. Uno finalizado sigue fijando la comisión de las fechas que cubrió. Si dos contratos cubren la misma fecha, manda el que empezó después. Sin contrato que cubra la fecha, se usa `rentas_propiedades.comision_pct`. Si en un mes rigieron dos tasas, el estado mensual y el PDF dicen «(varias tasas)» y la comisión ya suma cada partida con la suya. El contrato de administración no ocupa la propiedad ni suma renta.
+
+**Finalizar** un contrato de administración que sigue corriendo lo cierra **hoy** (`fecha_fin`) y descarta los tramos que aún no empezaban. Así deja de fijar la comisión de lo que venga.
+
+**PDF del contrato** (los dos tipos), en `documento_url`. Es una ruta en el bucket **privado** `rentas-contratos`, que solo acepta PDF de hasta 20 MiB, bajo `<company_id>/<propiedad_id>/`. Las policies aplican la regla de la RLS de `rentas_contratos`:
+
+- **Ver**: quien ve el contrato.
+- **Subir**: quien crea o edita contratos. El archivo se sube antes de guardar.
+- **Borrar**: solo un archivo que ningún contrato nombra. El cliente guarda la fila y luego retira lo que sobró.
+
+Si se cambia la propiedad en el formulario, se suelta el PDF ya subido. La suite `supabase/tests/rentas_contratos_admin/run.sh` lo ejerce como cada persona y tiene nueve mutantes.

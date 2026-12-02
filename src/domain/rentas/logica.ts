@@ -3,7 +3,7 @@
 import type {
   ArticuloInventarioRenta, CategoriaInventarioRenta, ContratoRenta, EstadoArticuloRenta,
   EstadoContratoRenta, EstadoPropiedadRenta, EstadoReservaRenta, PlataformaRenta,
-  PropiedadRenta, ReservaRenta, ReservaSTR, ReservaUnificada, TipoPropiedadRenta,
+  PropiedadRenta, ReservaRenta, ReservaSTR, ReservaUnificada, TarifaComision, TipoContratoRenta, TipoPropiedadRenta,
 } from '../../types'
 
 export const TIPOS_RENTA: readonly TipoPropiedadRenta[] = ['corto_plazo', 'largo_plazo', 'local_comercial', 'otro']
@@ -30,6 +30,10 @@ export const PLATAFORMA_LABEL: Record<PlataformaRenta, string> = {
   directo: 'Directo', airbnb: 'Airbnb', booking: 'Booking', vrbo: 'Vrbo', otro: 'Otro',
 }
 
+export const TIPOS_CONTRATO: readonly TipoContratoRenta[] = ['arrendamiento', 'administracion']
+export const TIPO_CONTRATO_LABEL: Record<TipoContratoRenta, string> = {
+  arrendamiento: 'Arrendamiento', administracion: 'Administración',
+}
 export const ESTADOS_CONTRATO: readonly EstadoContratoRenta[] = ['vigente', 'finalizado', 'cancelado']
 export const ESTADO_CONTRATO_LABEL: Record<EstadoContratoRenta, string> = {
   vigente: 'Vigente', finalizado: 'Finalizado', cancelado: 'Cancelado',
@@ -184,9 +188,14 @@ export const OCUPACION_LABEL: Record<Ocupacion, string> = {
   ocupada: 'Ocupada', disponible: 'Disponible', mantenimiento: 'En mantenimiento', inactiva: 'Inactiva',
 }
 
-/** Vigente y dentro de sus fechas el día `hoy` (un contrato vencido sin cerrar no ocupa). */
+/**
+ * Arrendamiento vigente y dentro de sus fechas el día `hoy`: ocupa la propiedad
+ * y suma su renta. Un contrato vencido sin cerrar no ocupa; uno de
+ * administración nunca (fija la comisión, no hay inquilino).
+ */
 export function contratoActivo(c: ContratoRenta, hoy: string): boolean {
-  return c.estado === 'vigente' && c.fecha_inicio <= hoy && (c.fecha_fin === null || hoy <= c.fecha_fin)
+  return c.tipo !== 'administracion'
+    && c.estado === 'vigente' && c.fecha_inicio <= hoy && (c.fecha_fin === null || hoy <= c.fecha_fin)
 }
 
 /**
@@ -202,6 +211,47 @@ export function ocupacionDePropiedad(
   if (reservas.some(r => r.propiedad_id === p.id && reservaCubre(r, hoy))) return 'ocupada'
   if (contratos.some(c => c.propiedad_id === p.id && contratoActivo(c, hoy))) return 'ocupada'
   return 'disponible'
+}
+
+/** Un tramo de comisión tal como se captura (el % es texto del formulario). */
+export interface TramoForm { desde: string; pct: string }
+
+/**
+ * Los tramos del formulario, validados con las MISMAS reglas que el CHECK de la
+ * base (rentas_tarifas_validas): el primero empieza con el contrato, las fechas
+ * van en orden estricto y no pasan del fin, 0 ≤ % ≤ 100.
+ */
+export function tarifasDeFormulario(
+  tramos: readonly TramoForm[], inicio: string, fin: string | null,
+): { tarifas: TarifaComision[] } | { error: string } {
+  if (tramos.length === 0) return { error: 'Indica el porcentaje de comisión' }
+  const tarifas: TarifaComision[] = []
+  for (const [i, t] of tramos.entries()) {
+    const desde = i === 0 ? inicio : t.desde
+    if (!desde) return { error: `Falta la fecha de inicio del tramo ${i + 1}` }
+    const texto = t.pct.trim().replace('%', '').replace(',', '.')
+    const pct = Number(texto)
+    if (texto === '' || !Number.isFinite(pct) || pct < 0 || pct > 100) return { error: `El porcentaje del tramo ${i + 1} va de 0 a 100` }
+    const anterior = tarifas[tarifas.length - 1]
+    if (anterior && desde <= anterior.desde) return { error: `El tramo ${i + 1} debe empezar después del anterior` }
+    if (fin && desde > fin) return { error: `El tramo ${i + 1} empieza después del fin del contrato` }
+    tarifas.push({ desde, pct: Math.round(pct * 100) / 100 })
+  }
+  return { tarifas }
+}
+
+/**
+ * Al finalizar un contrato de administración que sigue corriendo, su vigencia
+ * se cierra HOY para que deje de fijar la comisión de lo que venga; los tramos
+ * que aún no empezaban se descartan. null si no hace falta tocar las fechas
+ * (ya terminó, o empieza hoy o después: el CHECK exige fin > inicio).
+ */
+export function cierreDeAdministracion(
+  c: Pick<ContratoRenta, 'fecha_inicio' | 'fecha_fin' | 'comision_tarifas'>, hoy: string,
+): { fecha_fin: string; comision_tarifas: TarifaComision[] } | null {
+  if (c.fecha_fin !== null && c.fecha_fin <= hoy) return null
+  if (hoy <= c.fecha_inicio) return null
+  return { fecha_fin: hoy, comision_tarifas: (c.comision_tarifas ?? []).filter(t => t.desde <= hoy) }
 }
 
 /** Días hasta el fin del contrato (negativo = ya venció). null si es indefinido o no está vigente. */
