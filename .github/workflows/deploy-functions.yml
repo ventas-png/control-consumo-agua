@@ -369,6 +369,9 @@ jobs:
       - name: Deploy process-scheduled-reports (no JWT — worker de pg_cron; auth por service-role key en tiempo constante)
         run: bash .github/scripts/deploy-fn.sh process-scheduled-reports --no-verify-jwt
 
+      - name: Deploy informe-proyectos (no JWT — pg_cron con service-role key en tiempo constante, o JWT del propietario validado a mano)
+        run: bash .github/scripts/deploy-fn.sh informe-proyectos --no-verify-jwt
+
       - name: Deploy sync-stripe-quantities (no JWT — worker de pg_cron; auth por CRON_SECRET en tiempo constante)
         run: bash .github/scripts/deploy-fn.sh sync-stripe-quantities --no-verify-jwt
 

@@ -217,6 +217,31 @@ export function renderTemplate(key: string, vars: Record<string, string>): { sub
     }
   }
 
+  // Informe periódico por proyecto para el propietario (edge function
+  // informe-proyectos). El PDF NO va adjunto: el mensaje MIME de este módulo es
+  // sólo HTML; lleva un enlace firmado de descarga que caduca.
+  if (key === 'informe_proyectos') {
+    const fila = (etiqueta: string, valor: string | undefined) => valor
+      ? `<tr><td style="padding:10px 18px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">${etiqueta}</td><td style="padding:10px 18px;font-size:13px;color:#0f172a;font-weight:600;text-align:right;border-bottom:1px solid #e2e8f0;">${valor}</td></tr>`
+      : ''
+    return {
+      subject: `Informe ${vars.frecuencia ?? ''} de proyectos — ${vars.periodo ?? ''} | ${empresa}`.replace(/\s+/g, ' '),
+      html: baseLayout(`
+        <h2 style="margin:0 0 4px;color:#0f172a;font-size:20px;">Informe de proyectos</h2>
+        <p style="margin:0 0 24px;color:#64748b;font-size:14px;">Resumen ${vars.frecuencia ?? ''} de <strong>${vars.periodo ?? ''}</strong>: qué pasó en cada proyecto de ${empresa}.</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;margin-bottom:24px;">
+          ${fila('Proyectos', vars.proyectos)}
+          ${fila('Facturado', vars.facturado)}
+          ${fila('Cobrado en el periodo', vars.cobrado)}
+          ${fila('Por cobrar a hoy', vars.por_cobrar)}
+          ${fila('Acciones del equipo', vars.acciones)}
+        </table>
+        <div style="text-align:center;margin:24px 0;"><a href="${vars.attachment_url ?? '#'}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:14px;font-weight:700;">Descargar el informe en PDF</a></div>
+        <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;text-align:center;">El enlace caduca en ${vars.dias_enlace ?? '7'} días. Después, el informe sigue disponible en Empresa › Informe para el propietario.</p>
+      `, empresa, logo),
+    }
+  }
+
   return null
 }
 
