@@ -26,6 +26,8 @@ vi.mock('../../../domain/rentas/mutations', () => ({
   }),
   retirarFotosInventario: h.retirar,
 }))
+// El panel de revisiones (20261231001700) lee el acta al imprimirla; aquí no se imprime nada.
+vi.mock('../../../domain/rentas/queries', () => ({ fetchItemsRevisionInventario: vi.fn(async () => []) }))
 vi.mock('../../shared/Dialog', () => ({ notify: h.notify, confirm: h.confirm }))
 // El uploader real sube a Storage; aquí «subir» agrega una ruta como lo haría él.
 vi.mock('../../shared/ImageUploader', () => ({

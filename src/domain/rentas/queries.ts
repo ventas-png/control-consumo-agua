@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
   ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaRenta, ReservaSTR,
+  RevisionInventarioItem, RevisionInventarioRenta,
 } from '../../types'
 import { supabase } from '../../lib/supabase'
 import { runQuery } from '../queryFetch'
@@ -74,9 +75,40 @@ export function useInventarioRentaQuery(companyId?: string, enabled = true) {
         supabase.from('rentas_inventario').select('*').eq('company_id', companyId ?? '')
           .order('nombre', { ascending: true }).abortSignal(signal)
           .overrideTypes<ArticuloInventarioRenta[], { merge: false }>())) ?? [])
-        .map(a => ({ ...a, fotos: a.fotos ?? [] })),
+        .map(a => ({ ...a, fotos: a.fotos ?? [], requiere_reemplazo: a.requiere_reemplazo ?? false, nota_revision: a.nota_revision ?? null })),
     enabled: !!companyId && enabled,
   })
+}
+
+/** Tope de revisiones que trae la pestaña (las más recientes de la empresa). */
+export const MAX_REVISIONES_INVENTARIO = 300
+
+/** Historial de revisiones del inventario (20261231001700), de la más reciente a la más antigua. */
+export function useRevisionesInventarioQuery(companyId?: string, enabled = true) {
+  return useQuery({
+    queryKey: rentasKeys.revisionesInventario(companyId),
+    queryFn: async () => {
+      try {
+        return (await runQuery<RevisionInventarioRenta[]>((signal) =>
+          supabase.from('rentas_inventario_revisiones').select('*').eq('company_id', companyId ?? '')
+            .order('created_at', { ascending: false }).limit(MAX_REVISIONES_INVENTARIO).abortSignal(signal)
+            .overrideTypes<RevisionInventarioRenta[], { merge: false }>())) ?? []
+      } catch {
+        // El front puede llegar a producción minutos antes que la migración: sin
+        // la tabla, el inventario sigue funcionando con el historial vacío.
+        return []
+      }
+    },
+    enabled: !!companyId && enabled,
+  })
+}
+
+/** Los artículos de UNA revisión (para su acta). Se piden al imprimir, no al abrir la pestaña. */
+export async function fetchItemsRevisionInventario(revisionId: string): Promise<RevisionInventarioItem[]> {
+  return (await runQuery<RevisionInventarioItem[]>((signal) =>
+    supabase.from('rentas_inventario_revision_items').select('*').eq('revision_id', revisionId)
+      .order('ambiente', { ascending: true }).order('nombre', { ascending: true }).abortSignal(signal)
+      .overrideTypes<RevisionInventarioItem[], { merge: false }>())) ?? []
 }
 
 // ── Finanzas ─────────────────────────────────────────────────────────────────
