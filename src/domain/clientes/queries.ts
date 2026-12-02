@@ -40,20 +40,30 @@ export async function fetchClienteAccountMap(clienteIds: string[]): Promise<Reco
  * Mapa clienteId → { ccId, activo } desde company_clientes para la empresa dada.
  * `activo` ausente se interpreta como `true`.
  */
+/** Ids por petición cuando van en la URL: 100 uuid son ~3,7 KB. */
+const LOTE_IDS_EN_URL = 100
+
 export async function fetchCompanyClientesActivoMap(
   companyId: string,
   clienteIds: string[],
 ): Promise<Record<string, CompanyClienteActivo>> {
-  const { data, error } = await supabase
+  const map: Record<string, CompanyClienteActivo> = {}
+  // Por lotes: los ids viajan en la URL (`cliente_id=in.(…)`) y con unos cientos
+  // la petición pasa del tamaño que acepta el servidor y vuelve «Bad Request»
+  // (Sentry PINK-RIBBON-2J: una empresa con 649 clientes).
+  const lotes: string[][] = []
+  for (let i = 0; i < clienteIds.length; i += LOTE_IDS_EN_URL) lotes.push(clienteIds.slice(i, i + LOTE_IDS_EN_URL))
+  const respuestas = await Promise.all(lotes.map(lote => supabase
     .from('company_clientes')
     .select('id, cliente_id, activo')
     .eq('company_id', companyId)
-    .in('cliente_id', clienteIds)
-  reportDegradedQuery('clientes.fetchCompanyClientesActivoMap', error)
-  const map: Record<string, CompanyClienteActivo> = {}
-  data?.forEach((row: { id: string; cliente_id: string; activo: boolean | null }) => {
-    map[row.cliente_id] = { ccId: row.id, activo: row.activo ?? true }
-  })
+    .in('cliente_id', lote)))
+  for (const { data, error } of respuestas) {
+    reportDegradedQuery('clientes.fetchCompanyClientesActivoMap', error)
+    data?.forEach((row: { id: string; cliente_id: string; activo: boolean | null }) => {
+      map[row.cliente_id] = { ccId: row.id, activo: row.activo ?? true }
+    })
+  }
   return map
 }
 

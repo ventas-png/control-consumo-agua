@@ -67,7 +67,14 @@ export async function validateFileMagic(
   file: File,
   category: FileCategory,
 ): Promise<{ ok: true; detected: string } | { ok: false; reason: string }> {
-  const detected = await detectFileType(file)
+  let detected: string | null
+  try {
+    detected = await detectFileType(file)
+  } catch {
+    // El navegador no pudo leer el archivo (NotReadableError): en Android pasa
+    // cuando la foto viene de la nube o la cámara aún no la terminó de guardar.
+    return { ok: false, reason: 'No se pudo leer el archivo. Vuelva a seleccionarlo o tome la foto de nuevo.' }
+  }
   if (!detected) {
     return { ok: false, reason: 'No se reconoce el formato del archivo. Subí un PNG, JPG, WebP, PDF o documento Office.' }
   }

@@ -9,7 +9,6 @@ interface ResidenteEntry {
   nombre?: string
   telefono?: string
   email?: string
-  identificacion?: string
 }
 
 interface Props {
@@ -40,7 +39,6 @@ export function DirectorioTab({ personal, cargos = [], contactosEmergencia, proy
           nombre:        c?.nombre        as string | undefined,
           telefono:      c?.telefono      as string | undefined,
           email:         c?.email         as string | undefined,
-          identificacion:c?.identificacion as string | undefined,
         }
       }))
       setLoading(false)

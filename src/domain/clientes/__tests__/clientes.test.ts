@@ -103,6 +103,18 @@ describe('clientes queries', () => {
     expect(h.rpc).not.toHaveBeenCalled()
   })
 
+  it('fetchCompanyClientesActivoMap parte los ids en lotes para no pasarse del tamaño de la URL', async () => {
+    const original = h.builder.in
+    const lotes: number[] = []
+    h.builder.in = (_col: string, ids: string[]) => { lotes.push(ids.length); return h.builder }
+    try {
+      setResult({ data: [{ id: 'cc1', cliente_id: 'c0', activo: true }] })
+      const ids = Array.from({ length: 649 }, (_, i) => `c${i}`)
+      expect(await fetchCompanyClientesActivoMap('co1', ids)).toEqual({ c0: { ccId: 'cc1', activo: true } })
+      expect(lotes).toEqual([100, 100, 100, 100, 100, 100, 49])
+    } finally { h.builder.in = original }
+  })
+
   it('fetchCompanyClientesActivoMap: activo ausente = true', async () => {
     setResult({ data: [
       { id: 'cc1', cliente_id: 'a', activo: false },

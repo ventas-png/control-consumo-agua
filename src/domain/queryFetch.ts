@@ -143,11 +143,20 @@ export interface DegradableError {
  *   debe permitir localizar el código sin adivinar.
  * @returns `true` si hubo error (por si el llamador quiere ramificar).
  */
+/** Mensajes de `fetch` cuando la petición no llegó a salir o no volvió (Chrome, Safari, Firefox). */
+const ERROR_DE_RED = /failed to fetch|load failed|networkerror|network request failed/i
+
 export function reportDegradedQuery(
   scope: string,
   error: DegradableError | null | undefined,
 ): boolean {
   if (!error) return false
+  // Sin conexión no es un fallo de la app: queda como rastro (breadcrumb), sin
+  // abrir un issue por cada usuario que pierde la señal.
+  if (!error.code && ERROR_DE_RED.test(error.message ?? '')) {
+    logger.warn(`[domain] ${scope}: sin conexión, el resultado se degradó a un valor vacío`, { scope, message: error.message })
+    return true
+  }
   logger.error(
     `[domain] ${scope}: la consulta falló y el resultado se degradó a un valor vacío`,
     { scope, code: error.code, details: error.details, hint: error.hint, message: error.message },
