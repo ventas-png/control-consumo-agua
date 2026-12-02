@@ -120,6 +120,14 @@ export interface ReservaUnificada {
 }
 
 export type EstadoContratoRenta = 'vigente' | 'finalizado' | 'cancelado'
+/**
+ * arrendamiento: un inquilino paga renta mensual.
+ * administracion: contrato de servicios con el PROPIETARIO que fija la comisión
+ * de la administradora por tramos de fechas (sin renta, depósito ni día de pago).
+ */
+export type TipoContratoRenta = 'arrendamiento' | 'administracion'
+/** Un tramo de la comisión: rige desde `desde` hasta el `desde` del siguiente (o el fin del contrato). */
+export interface TarifaComision { desde: string; pct: number }
 
 export interface ContratoRenta {
   id: string
@@ -139,6 +147,12 @@ export interface ContratoRenta {
   dia_pago: number | null
   estado: EstadoContratoRenta
   notas: string | null
+  /** Ausente en filas viejas en memoria: se lee como 'arrendamiento'. */
+  tipo?: TipoContratoRenta
+  /** Sólo administración: tramos de la comisión, el primero desde fecha_inicio. */
+  comision_tarifas?: TarifaComision[] | null
+  /** Ruta del PDF del contrato en el bucket rentas-contratos. */
+  documento_url?: string | null
   created_at: string
   updated_at: string
 }

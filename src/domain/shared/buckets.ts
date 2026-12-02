@@ -89,3 +89,12 @@ export const BUCKET_RENTAS_INVENTARIO = 'rentas-inventario'
  * `condominios-media` (carpeta `str_guests`), con las de la pestaña STR.
  */
 export const BUCKET_RENTAS_HUESPEDES = 'rentas-huespedes'
+
+/**
+ * PDF de los contratos de Rentas (arrendamiento y administración,
+ * 20261231001800). Bucket PRIVADO, sólo PDF. Ruta
+ * `<company_id>/<propiedad_id>/<archivo>.pdf`; la policy aplica la regla de
+ * `rentas_contratos` y sólo deja borrar un archivo que ningún contrato nombra
+ * (se guarda la fila primero, se retira después).
+ */
+export const BUCKET_RENTAS_CONTRATOS = 'rentas-contratos'

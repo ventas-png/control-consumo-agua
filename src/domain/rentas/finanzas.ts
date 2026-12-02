@@ -252,7 +252,11 @@ export interface ResumenMes {
   /** acreditadoReservas + rentaContratos + ingresoCancelaciones: la «Acreditación del mes». */
   acreditado: number
   baseComision: number
-  comisionPct: number
+  /**
+   * El % de comisión que se aplicó. null si en el mes rigieron tasas distintas
+   * (un contrato de administración con dos tramos, p. ej.): `comision` ya las suma.
+   */
+  comisionPct: number | null
   comision: number
   gastosPropietario: number
   gastosAdministradora: number
@@ -274,6 +278,38 @@ export interface ResumenMes {
   moneda: string
   /** Otras monedas con montos en el mes (reservas, contratos o gastos) que este resumen NO suma. */
   otrasMonedas: string[]
+}
+
+/** Contrato de servicios de administración con el propietario (fija la comisión, no ocupa ni renta). */
+export function esAdministracion(c: Pick<ContratoRenta, 'tipo'>): boolean {
+  return c.tipo === 'administracion'
+}
+
+/**
+ * El % de comisión que rige el día `fecha` para la propiedad: el del tramo de su
+ * contrato de administración que cubre esa fecha (vigente o finalizado; uno
+ * cancelado no cuenta). Si dos la cubren, manda el que empezó después. Sin
+ * contrato que la cubra, el % de la propiedad; sin eso, 0.
+ */
+export function comisionVigente(propiedad: Pick<PropiedadRenta, 'id' | 'comision_pct'>, contratos: ContratoRenta[], fecha: string): number {
+  let elegido: ContratoRenta | null = null
+  for (const c of contratos) {
+    if (!esAdministracion(c) || c.estado === 'cancelado' || c.propiedad_id !== propiedad.id) continue
+    if (c.fecha_inicio > fecha || (c.fecha_fin !== null && c.fecha_fin < fecha)) continue
+    if (!elegido || c.fecha_inicio > elegido.fecha_inicio) elegido = c
+  }
+  if (elegido) {
+    let pct: number | null = null
+    for (const t of elegido.comision_tarifas ?? []) if (t.desde <= fecha) pct = t.pct
+    if (pct !== null) return pct
+  }
+  return propiedad.comision_pct ?? 0
+}
+
+/** « (18%)», « (varias tasas)» o nada (sin comisión), para la línea de la comisión. */
+export function etiquetaComisionPct(pct: number | null): string {
+  if (pct === null) return ' (varias tasas)'
+  return pct > 0 ? ` (${pct}%)` : ''
 }
 
 /** ¿El contrato cubre algún día del mes? Uno cancelado no cuenta. */
@@ -308,6 +344,15 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
   const totalPorConcepto = new Map<string, number>()
   let noches = 0, estadias = 0, personas = 0, sinDesglose = 0
   let totalHuesped = 0, acreditadoReservas = 0, base = 0
+  // La comisión se calcula partida por partida, cada una con el % que regía en su fecha.
+  let comisionBruta = 0
+  const tasas = new Set<number>()
+  const comisionar = (monto: number, fecha: string) => {
+    const pct = comisionVigente(propiedad, contratos, fecha)
+    base += monto
+    comisionBruta += monto * pct / 100
+    if (monto !== 0) tasas.add(pct)
+  }
 
   let cancelaciones = 0, ingresoCancelaciones = 0, cancelacionesSinRegistrar = 0
   for (const r of reservas) {
@@ -321,7 +366,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
       if (suMoneda !== moneda) { if (c.ingreso !== 0) otras.add(suMoneda); continue }
       ingresoCancelaciones += c.ingreso
       // Lo que queda a favor es ingreso de la propiedad: lleva comisión como una estadía.
-      base += c.ingreso
+      comisionar(c.ingreso, r.fecha_entrada)
       continue
     }
     noches += nochesEnMes(r.fecha_entrada, r.fecha_salida, mes)
@@ -339,7 +384,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
       const t = totalesDesglose(conceptos, importes)
       totalHuesped += t.huesped
       acreditadoReservas += t.anfitrion
-      base += t.baseComision
+      comisionar(t.baseComision, r.fecha_entrada)
       for (const c of conceptos) {
         const monto = importes?.[c.id]
         if (typeof monto === 'number') totalPorConcepto.set(c.id, (totalPorConcepto.get(c.id) ?? 0) + monto)
@@ -347,13 +392,13 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     } else {
       sinDesglose += 1
       acreditadoReservas += r.monto_total ?? 0
-      base += r.monto_total ?? 0
+      comisionar(r.monto_total ?? 0, r.fecha_entrada)
     }
   }
 
   let rentaContratos = 0, diasContrato = 0
   for (const c of contratos) {
-    if (!contratoCubreMes(c, mes)) continue
+    if (esAdministracion(c) || !contratoCubreMes(c, mes)) continue
     const enMoneda = (c.moneda ?? MONEDA_DEFECTO) === moneda
     if (enMoneda) rentaContratos += c.renta_mensual
     else otras.add(c.moneda)
@@ -362,7 +407,12 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     const finExclusivo = fin >= ultimoDia(mes) ? primerDia(mesDesplazado(mes, 1)) : sumarUnDia(fin)
     diasContrato += nochesEnMes(c.fecha_inicio, finExclusivo, mes)
   }
-  base += rentaContratos
+  // La renta del mes, con el % que rige el primer día del mes (o el de su inicio, si empezó después).
+  if (rentaContratos !== 0) {
+    const inicioRenta = contratos.filter(c => !esAdministracion(c) && contratoCubreMes(c, mes) && (c.moneda ?? MONEDA_DEFECTO) === moneda)
+      .map(c => (c.fecha_inicio > primerDia(mes) ? c.fecha_inicio : primerDia(mes))).sort()[0] ?? primerDia(mes)
+    comisionar(rentaContratos, inicioRenta)
+  }
 
   let gastosPropietario = 0, gastosAdministradora = 0
   for (const g of gastos) {
@@ -374,8 +424,9 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
 
   const nochesOcupadas = Math.min(dias, noches + diasContrato)
   const acreditado = r2(acreditadoReservas + rentaContratos + ingresoCancelaciones)
-  const comisionPct = propiedad.comision_pct ?? 0
-  const comision = r2(Math.max(0, base) * comisionPct / 100)
+  const comisionPct = tasas.size > 1 ? null
+    : tasas.size === 1 ? [...tasas][0] : comisionVigente(propiedad, contratos, primerDia(mes))
+  const comision = r2(Math.max(0, comisionBruta))
   return {
     mes, dias, nochesOcupadas, nochesLibres: dias - nochesOcupadas,
     ocupacionPct: Math.round((nochesOcupadas / dias) * 100),

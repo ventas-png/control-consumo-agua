@@ -6,7 +6,7 @@
 // jsPDF se importa al generar, no al abrir la pestaña.
 import type { ConceptoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
 import {
-  CARGO_GASTO_LABEL, CATEGORIA_GASTO_LABEL, claveReserva, nombreMes, tieneDesglose, totalesDesglose, type ResumenMes,
+  CARGO_GASTO_LABEL, CATEGORIA_GASTO_LABEL, claveReserva, etiquetaComisionPct, nombreMes, tieneDesglose, totalesDesglose, type ResumenMes,
 } from '../../../domain/rentas/finanzas'
 import { noches } from '../../../domain/rentas/logica'
 import { formatCurrency, formatFechaCalendario, hoyLocalISO } from '../../../lib/format'
@@ -70,7 +70,7 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
 
   const estado: [string, string][] = [['Acreditación del mes', $(r.acreditado)]]
   if (r.ingresoCancelaciones > 0) estado.push(['  incluye ingresos por cancelación', $(r.ingresoCancelaciones)])
-  estado.push([`− Comisión de administración${r.comisionPct > 0 ? ` (${r.comisionPct}%)` : ''}`, $(r.comision)])
+  estado.push([`− Comisión de administración${etiquetaComisionPct(r.comisionPct)}`, $(r.comision)])
   estado.push(['− Gastos a su cargo', $(r.gastosPropietario)])
 
   const reservas = {
@@ -101,8 +101,8 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
     estado: {
       filas: estado,
       total: [ETIQUETA_A_RECIBIR, $(r.pagoPropietario)] as [string, string],
-      nota: d.propiedad.comision_pct === null
-        ? 'Esta propiedad no tiene porcentaje de comisión de administración.'
+      nota: r.comisionPct === 0
+        ? 'Esta propiedad no tiene contrato de administración ni porcentaje de comisión.'
         : `La comisión se calcula sobre ${$(r.baseComision)}.`,
     },
     reservas,

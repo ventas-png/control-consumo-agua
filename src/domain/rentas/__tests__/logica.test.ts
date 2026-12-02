@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ArticuloInventarioRenta, ContratoRenta, PropiedadRenta, ReservaRenta, ReservaSTR, ReservaUnificada } from '../../../types'
 import {
-  contratoActivo, diasEntre, diasParaVencer, mensajeErrorRentas, noches, numeroONulo, ocupacionDePropiedad,
+  cierreDeAdministracion, contratoActivo, diasEntre, tarifasDeFormulario, diasParaVencer, mensajeErrorRentas, noches, numeroONulo, ocupacionDePropiedad,
   fotosPorBorrar, mesesDeReservas, reservaCubre, reservaEnMes, reservasSolapadas, resumenCartera, resumenInventario, unificarReservas,
 } from '../logica'
 
@@ -246,5 +246,33 @@ describe('filtro por mes', () => {
 
   it('una fecha basura no rompe la lista', () => {
     expect(mesesDeReservas([est('', ''), est('2026-05-01', '2999-01-01')]).length).toBeLessThanOrEqual(37)
+  })
+})
+
+describe('contratos de administración', () => {
+  it('tarifasDeFormulario: el primero empieza con el contrato, en orden, dentro de la vigencia, 0–100', () => {
+    expect(tarifasDeFormulario([{ desde: 'x', pct: '20' }, { desde: '2026-04-01', pct: '18,5%' }], '2026-01-01', null))
+      .toEqual({ tarifas: [{ desde: '2026-01-01', pct: 20 }, { desde: '2026-04-01', pct: 18.5 }] })
+    expect(tarifasDeFormulario([], '2026-01-01', null)).toHaveProperty('error')
+    expect(tarifasDeFormulario([{ desde: '', pct: '' }], '2026-01-01', null)).toHaveProperty('error')
+    expect(tarifasDeFormulario([{ desde: '', pct: '101' }], '2026-01-01', null)).toHaveProperty('error')
+    expect(tarifasDeFormulario([{ desde: '', pct: '10' }, { desde: '', pct: '9' }], '2026-01-01', null)).toHaveProperty('error')
+    expect(tarifasDeFormulario([{ desde: '', pct: '10' }, { desde: '2026-01-01', pct: '9' }], '2026-01-01', null)).toHaveProperty('error')
+    expect(tarifasDeFormulario([{ desde: '', pct: '10' }, { desde: '2027-01-01', pct: '9' }], '2026-01-01', '2026-12-31')).toHaveProperty('error')
+  })
+
+  it('cierreDeAdministracion: cierra hoy y suelta los tramos futuros; nada si ya terminó o no empezó', () => {
+    const c = { fecha_inicio: '2026-01-01', fecha_fin: null, comision_tarifas: [{ desde: '2026-01-01', pct: 20 }, { desde: '2026-09-01', pct: 18 }] }
+    expect(cierreDeAdministracion(c, '2026-06-15')).toEqual({ fecha_fin: '2026-06-15', comision_tarifas: [{ desde: '2026-01-01', pct: 20 }] })
+    expect(cierreDeAdministracion({ ...c, fecha_fin: '2026-03-31' }, '2026-06-15')).toBeNull()
+    expect(cierreDeAdministracion(c, '2026-01-01')).toBeNull()
+  })
+
+  it('un contrato de administración no ocupa la propiedad', () => {
+    const base = { id: 'k', company_id: 'c1', propiedad_id: 'p', inquilino_nombre: 'X', inquilino_identificacion: null, inquilino_telefono: null,
+      inquilino_email: null, fecha_inicio: '2026-01-01', fecha_fin: null, renta_mensual: 0, deposito: null, moneda: 'USD', dia_pago: null,
+      estado: 'vigente' as const, notas: null, created_at: '', updated_at: '' }
+    expect(contratoActivo(base, HOY)).toBe(true)
+    expect(contratoActivo({ ...base, tipo: 'administracion', comision_tarifas: [{ desde: '2026-01-01', pct: 10 }] }, HOY)).toBe(false)
   })
 })

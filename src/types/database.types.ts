@@ -19615,11 +19615,13 @@ export type Database = {
       }
       rentas_contratos: {
         Row: {
+          comision_tarifas: Json | null
           company_id: string
           creado_por: string | null
           created_at: string
           deposito: number | null
           dia_pago: number | null
+          documento_url: string | null
           estado: string
           fecha_fin: string | null
           fecha_inicio: string
@@ -19632,14 +19634,17 @@ export type Database = {
           notas: string | null
           propiedad_id: string
           renta_mensual: number
+          tipo: string
           updated_at: string
         }
         Insert: {
+          comision_tarifas?: Json | null
           company_id: string
           creado_por?: string | null
           created_at?: string
           deposito?: number | null
           dia_pago?: number | null
+          documento_url?: string | null
           estado?: string
           fecha_fin?: string | null
           fecha_inicio: string
@@ -19652,14 +19657,17 @@ export type Database = {
           notas?: string | null
           propiedad_id: string
           renta_mensual: number
+          tipo?: string
           updated_at?: string
         }
         Update: {
+          comision_tarifas?: Json | null
           company_id?: string
           creado_por?: string | null
           created_at?: string
           deposito?: number | null
           dia_pago?: number | null
+          documento_url?: string | null
           estado?: string
           fecha_fin?: string | null
           fecha_inicio?: string
@@ -19672,6 +19680,7 @@ export type Database = {
           notas?: string | null
           propiedad_id?: string
           renta_mensual?: number
+          tipo?: string
           updated_at?: string
         }
         Relationships: [
@@ -27517,12 +27526,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      rentas_contrato_doc_permitido: {
+        Args: { p_accion: string; p_ruta: string }
+        Returns: boolean
+      }
       rentas_fotos_en_carpeta: {
         Args: { p_company: string; p_fotos: string[]; p_propiedad: string }
         Returns: boolean
       }
       rentas_inventario_foto_permitida: {
         Args: { p_accion: string; p_ruta: string }
+        Returns: boolean
+      }
+      rentas_tarifas_validas: {
+        Args: { p_fin: string; p_inicio: string; p_tarifas: Json }
         Returns: boolean
       }
       str_import_puede_crear: {
