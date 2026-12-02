@@ -30,6 +30,11 @@ vi.mock('../../../../domain/condominios/tabQueries', () => ({
   fetchConteoComentariosMensajePortal: mocks.fetchConteoComentariosMensajePortal,
 }))
 
+// La tarjeta del enlace del portal tiene su propia suite (EnlacePortalUnidadCard.test).
+vi.mock('../EnlacePortalUnidadCard', () => ({
+  EnlacePortalUnidadCard: ({ unidadId }: { unidadId: string }) => <div data-testid="enlace-portal">{unidadId}</div>,
+}))
+
 const { PortalMiUnidadTab } = await import('../PortalMiUnidadTab')
 
 const unidad = { id: 'u1', nombre: 'Apto. 2A', activo: true } as unknown as Unidad
@@ -64,7 +69,6 @@ function renderTab(props: Partial<Parameters<typeof PortalMiUnidadTab>[0]> = {})
       autorNombre="Marco Santos"
       autorUserId="user-1"
       onRefresh={() => {}}
-      onGenerarToken={() => {}}
       {...props}
     />,
   )
@@ -275,5 +279,15 @@ describe('PortalMiUnidadTab — la ficha abre en ventana', () => {
     renderTab({ isAdmin: true, autorNombre: 'Administración' })
     abrirFicha()
     expect(within(pie()).getAllByRole('button').map(b => b.textContent)).toEqual(['Cerrar', '💬 Responder'])
+  })
+})
+
+describe('PortalMiUnidadTab · enlace del portal', () => {
+  it('la tarjeta del enlace es solo para el staff', () => {
+    renderTab({ isAdmin: false })
+    expect(screen.queryByTestId('enlace-portal')).toBeNull()
+    cleanup()
+    renderTab({ isAdmin: true })
+    expect(screen.getByTestId('enlace-portal').textContent).toBe('u1')
   })
 })

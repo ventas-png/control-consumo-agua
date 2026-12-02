@@ -1245,6 +1245,20 @@ jobs:
           PGPORT_TEST: 55788
         run: supabase/tests/rentas_contratos_admin/run.sh
 
+      # 20261231002000: enlace de un solo uso del portal del residente. Lo emite y
+      # lo ve sólo el staff que administra la unidad; vale 7 días y una vez; el
+      # preview y el reclamo son de service_role (la edge function pública). Al
+      # usarse, actualiza o crea la ficha del propietario, lo vincula como
+      # propietario, crea su perfil cliente y gasta el enlace; un DPI ajeno o un
+      # propietario que ya tiene cuenta no se adoptan. Los enlaces viejos de
+      # unidades.token_portal se migran y la columna queda vacía.
+      # CONTROL NEGATIVO: diez mutantes.
+      - name: Portal del residente — enlace de un solo uso
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55789
+        run: supabase/tests/portal_invitaciones_unidad/run.sh
+
       # 20261127000000: módulos por PROYECTO. Cada proyecto elige en cuáles de los
       # módulos contratados por su empresa opera (projects.modulo_*, encendidos por
       # defecto). Ejercido como cada persona: la dueña y la plataforma mueven los

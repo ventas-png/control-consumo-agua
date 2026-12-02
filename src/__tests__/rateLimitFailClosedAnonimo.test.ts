@@ -36,6 +36,10 @@ const ANONIMOS = [
   'signup-company',
   'create-cliente-account',
   'log-security-event',
+  // Enlace del portal del residente (/portal/<token>): crea cuentas sin sesión.
+  // A diferencia de accept-invitation, su token puede venir de la columna vieja
+  // (32 hex) y el reclamo da de alta un propietario: el contador es el control.
+  'portal-invitacion-unidad',
 ] as const
 
 /**

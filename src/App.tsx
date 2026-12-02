@@ -38,7 +38,7 @@ import { useKeyboardShortcuts, type ShortcutBinding } from './hooks/useKeyboardS
 import {
   AcceptInvitationPage, CondominiosClientPortal, CustomerPortal, LandingPage,
   LegalPage, OAuthOnboardingScreen, PasswordResetModal, PasswordResetPage,
-  RegisterScreen, SignupCompanyScreen, prefetchSection,
+  PortalInvitacionPage, RegisterScreen, SignupCompanyScreen, prefetchSection,
 } from './components/app/lazySections'
 import { AuthSplash, DualServicePortal, PresenceBar } from './components/app/shell'
 import { APP_ROUTES, renderAppRoute, type AppRoutesCtx } from './components/app/routes'
@@ -103,6 +103,18 @@ export default function App() {
       return (
         <Suspense fallback={<AuthSplash />}>
           <AcceptInvitationPage />
+        </Suspense>
+      )
+    }
+
+    // Enlace de un solo uso del portal del residente (/portal/<token>): el
+    // propietario lo recibe de la administración, actualiza sus datos y crea su
+    // cuenta. Sessionless, como /aceptar-invitacion: sin esta rama caía en la
+    // landing (sin sesión) o en el catch-all del staff (con sesión).
+    if (pathname.startsWith('/portal/')) {
+      return (
+        <Suspense fallback={<AuthSplash />}>
+          <PortalInvitacionPage />
         </Suspense>
       )
     }

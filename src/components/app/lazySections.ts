@@ -17,6 +17,9 @@ export const SignupCompanyScreen = lazy(() => import('../auth/SignupCompanyScree
 export const OAuthOnboardingScreen = lazy(() => import('../auth/OAuthOnboardingScreen'))
 // T3/plat:P3 — landing pública de aceptación de invitación (/aceptar-invitacion).
 export const AcceptInvitationPage = lazy(() => import('../onboarding/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage })))
+// Enlace de un solo uso del portal del residente (/portal/<token>): sessionless,
+// el propietario todavía no tiene cuenta. Mismo early-return que /aceptar-invitacion.
+export const PortalInvitacionPage = lazy(() => import('../portal/PortalInvitacionPage').then(m => ({ default: m.PortalInvitacionPage })))
 // Suite legal pública e indexable (/politica-privacidad, /terminos-servicio,
 // /acuerdo-dpa-cookies). Sessionless — se resuelve con early-return antes del gate
 // de auth, igual que /aceptar-invitacion. Lazy para no entrar al bundle autenticado.

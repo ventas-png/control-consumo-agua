@@ -27,7 +27,6 @@ import {
   fetchDirectorioResidentes,
   fetchProyectosResumen,
   fetchMensajesPortal,
-  activarPortalUnidad,
   fetchFondoReservaAprobado,
   fetchFondoReservaMovimientos,
   fetchPresupuestosAnio,
@@ -96,14 +95,6 @@ describe('PortalResidenteTab helpers', () => {
   it('fetchMensajesPortal devuelve filas', async () => {
     h.state.byTable.mensajes_portal = { data: [{ id: 'm1', estado: 'nuevo' }], error: null }
     expect(await fetchMensajesPortal('u1')).toEqual([{ id: 'm1', estado: 'nuevo' }])
-  })
-  it('activarPortalUnidad éxito → { error: null }', async () => {
-    h.state.byTable.unidades = { error: null }
-    expect(await activarPortalUnidad('u1', 'tok')).toEqual({ error: null })
-  })
-  it('activarPortalUnidad error → mensaje legible', async () => {
-    h.state.byTable.unidades = { error: { message: 'rls' } }
-    expect(await activarPortalUnidad('u1', 'tok')).toEqual({ error: 'rls' })
   })
 })
 

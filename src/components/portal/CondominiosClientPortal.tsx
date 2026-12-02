@@ -614,7 +614,6 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
                 autorNombre={currentUser.name}
                 autorUserId={currentUser.user_id}
                 onRefresh={cargarDatos}
-                onGenerarToken={() => {}}
               />
             )}
             {tab === 'reservas' && (

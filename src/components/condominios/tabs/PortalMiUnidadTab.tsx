@@ -9,6 +9,7 @@ import { MensajePortalChatModal } from './MensajePortalChatModal'
 import { createCondominioRow } from '../../../domain/condominios/tabMutations'
 import { fetchConteoComentariosMensajePortal } from '../../../domain/condominios/tabQueries'
 import { AccesosUnidadSection } from './AccesosUnidadSection'
+import { EnlacePortalUnidadCard } from './EnlacePortalUnidadCard'
 import { tint } from '../../shared/statusTone'
 import type { Unidad, MensajePortal, TipoMensajePortal } from '../../../types'
 
@@ -26,7 +27,6 @@ interface Props {
   autorNombre?: string
   autorUserId?: string
   onRefresh: () => void
-  onGenerarToken: () => void
 }
 
 const TIPO_MSG: Record<TipoMensajePortal, { label: string; icon: string }> = {
@@ -51,7 +51,7 @@ function blankMsg() {
   return { asunto: '', cuerpo: '', tipo: 'consulta' as TipoMensajePortal }
 }
 
-export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isAdmin, esPropietario = false, autorNombre = '', autorUserId, onRefresh, onGenerarToken }: Props) {
+export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isAdmin, esPropietario = false, autorNombre = '', autorUserId, onRefresh }: Props) {
   const [showMsgForm, setShowMsgForm] = useState(false)
   const [saving, setSaving]           = useState(false)
   const [msgForm, setMsgForm]         = useState(blankMsg())
@@ -96,10 +96,6 @@ export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isA
     cerrarForm(); onRefresh()
   }
 
-  const portalUrl = unidad.token_portal
-    ? `${window.location.origin}/portal/${unidad.token_portal}`
-    : null
-
   return (
     <div>
       {/* Info de la unidad */}
@@ -123,38 +119,8 @@ export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isA
       {/* Accesos familiares / del núcleo del inquilino (solo el propietario) */}
       {esPropietario && <AccesosUnidadSection unidadId={unidad.id} />}
 
-      {/* Link del portal (solo admin) */}
-      {isAdmin && (
-        <div style={{ background: 'var(--at-accent-tint-2)', border: '1.5px solid var(--at-accent-soft-2)', borderRadius: '14px', padding: '16px', marginBottom: '22px' }}>
-          <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--at-accent-dark)', marginBottom: '8px' }}>🔗 Enlace del portal del residente</div>
-          {portalUrl ? (
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <code style={{ flex: 1, background: 'var(--at-surface)', border: '1px solid var(--at-accent-soft-2)', borderRadius: '7px', padding: '7px 10px', fontSize: '12px', color: '#4c1d95', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {portalUrl}
-              </code>
-              <button onClick={() => { navigator.clipboard.writeText(portalUrl); notify({ variant: 'success', title: '¡Copiado!', duration: 1000 }) }}
-                style={{ padding: '7px 14px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '7px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                📋 Copiar
-              </button>
-              <button onClick={onGenerarToken}
-                style={{ padding: '7px 14px', background: 'var(--at-warning-tint)', color: 'var(--at-warning-strong)', border: '1px solid var(--at-warning-border)', borderRadius: '7px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                🔄 Regenerar
-              </button>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', color: 'var(--at-ink-3)' }}>Sin enlace activo.</span>
-              <button onClick={onGenerarToken}
-                style={{ padding: '7px 16px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '7px', cursor: 'pointer', fontSize: '13px', fontWeight: 600 }}>
-                Generar enlace
-              </button>
-            </div>
-          )}
-          <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: 'var(--at-accent-hover)', opacity: 0.75 }}>
-            Comparte este enlace con el propietario para que acceda a su portal personal.
-          </p>
-        </div>
-      )}
+      {/* Enlace de un solo uso del portal (solo staff) */}
+      {isAdmin && <EnlacePortalUnidadCard unidadId={unidad.id} />}
 
       {/* Mensajes al administrador */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>

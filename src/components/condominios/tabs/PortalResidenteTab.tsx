@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { fetchMensajesPortal, activarPortalUnidad } from '../../../domain/condominios/tabQueries'
+import { fetchMensajesPortal } from '../../../domain/condominios/tabQueries'
 import { fetchPortalPaymentConfig, fetchPortalRecargoTarjeta } from '../../../domain/portal/queries'
 import type { RecargoTarjetaRow } from '../../../lib/businessPagos'
 import type {
@@ -79,13 +79,6 @@ export function PortalResidenteTab({
     })
     return () => { cancelado = true }
   }, [companyId])
-
-  async function generarToken() {
-    if (!unidad) return
-    const token = crypto.randomUUID().replace(/-/g, '')
-    await activarPortalUnidad(unidad.id, token)
-    onRefresh()
-  }
 
   const cuotasU     = cuotas.filter(c => c.unidad_id === selectedUnidadId)
   const ticketsU    = tickets.filter(t => t.unidad_id === selectedUnidadId)
@@ -216,7 +209,6 @@ export function PortalResidenteTab({
                   void fetchMensajesPortal<MensajePortal>(selectedUnidadId).then(setMensajes)
                   onRefresh()
                 }}
-                onGenerarToken={generarToken}
               />
             )}
           </div>
