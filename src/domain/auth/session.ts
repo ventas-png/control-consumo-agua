@@ -78,6 +78,7 @@ export async function buildSessionFromSupabase(
   let servicio_agua: boolean | undefined
   let servicio_condominios: boolean | undefined
   let servicio_rentas: boolean | undefined
+  let servicio_str: boolean | undefined
   let empresaSuspendida = false
   let mfa_required = false
   try {
@@ -123,6 +124,7 @@ export async function buildSessionFromSupabase(
         if (servicios) {
           servicio_agua = servicios.servicio_agua
           servicio_condominios = servicios.servicio_condominios
+          servicio_str = servicios.servicio_str
         }
       }
     })()
@@ -155,6 +157,7 @@ export async function buildSessionFromSupabase(
     servicio_agua,
     servicio_condominios,
     servicio_rentas,
+    servicio_str,
     mfa_required,
     permissions: buildPermissionsSet(rbacPermsResult),
     assigned_role_ids: buildAssignedRoleIds(userRolesResult),
@@ -275,6 +278,7 @@ export async function refreshSessionFromSupabase(
       fresh.servicio_condominios !== current.servicio_condominios ||
       fresh.servicio_agua !== current.servicio_agua ||
       fresh.servicio_rentas !== current.servicio_rentas ||
+      fresh.servicio_str !== current.servicio_str ||
       permissionsChanged
     ) {
       // Conservar expires_at original — el refresh de permisos no extiende la sesion

@@ -11,6 +11,7 @@ import { fetchConteoComentariosMensajePortal } from '../../../domain/condominios
 import { AccesosUnidadSection } from './AccesosUnidadSection'
 import { tint } from '../../shared/statusTone'
 import type { Unidad, MensajePortal, TipoMensajePortal } from '../../../types'
+import type { PortalTab } from '../../../lib/portalTabs'
 
 interface Props {
   unidad: Unidad
@@ -22,6 +23,10 @@ interface Props {
    *  la sección "Accesos de mi unidad" (familia / núcleo del inquilino). Los
    *  RPCs que usa son de propietario, así que la vista previa staff no la pinta. */
   esPropietario?: boolean
+  /** Pestañas que el propietario ve en la unidad: lo que puede dar a su familia o a su inquilino. */
+  tabsDelPropietario?: readonly PortalTab[]
+  /** La unidad tiene estado mensual STR: se puede compartir con su familia. */
+  tieneStr?: boolean
   /** Firma los mensajes del hilo (residente o miembro del equipo). */
   autorNombre?: string
   autorUserId?: string
@@ -51,7 +56,7 @@ function blankMsg() {
   return { asunto: '', cuerpo: '', tipo: 'consulta' as TipoMensajePortal }
 }
 
-export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isAdmin, esPropietario = false, autorNombre = '', autorUserId, onRefresh, onGenerarToken }: Props) {
+export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isAdmin, esPropietario = false, tabsDelPropietario, tieneStr = false, autorNombre = '', autorUserId, onRefresh, onGenerarToken }: Props) {
   const [showMsgForm, setShowMsgForm] = useState(false)
   const [saving, setSaving]           = useState(false)
   const [msgForm, setMsgForm]         = useState(blankMsg())
@@ -121,7 +126,7 @@ export function PortalMiUnidadTab({ unidad, mensajes, proyectoId, companyId, isA
       </div>
 
       {/* Accesos familiares / del núcleo del inquilino (solo el propietario) */}
-      {esPropietario && <AccesosUnidadSection unidadId={unidad.id} />}
+      {esPropietario && <AccesosUnidadSection unidadId={unidad.id} tabsDelPropietario={tabsDelPropietario} tieneStr={tieneStr} />}
 
       {/* Link del portal (solo admin) */}
       {isAdmin && (

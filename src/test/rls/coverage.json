@@ -417,6 +417,56 @@
       ]
     },
     {
+      "nombre": "portal_actualizar_accesos",
+      "dominio": "accesos-str",
+      "porQue": "20261231001900 — cambia qué ve en el portal un familiar o el inquilino de una unidad; sobre una unidad ajena recortaría o ampliaría el portal de residentes de otro tenant",
+      "garantia": "rol",
+      "evidencias": [
+        "anon",
+        "authenticated-cross-tenant"
+      ]
+    },
+    {
+      "nombre": "portal_str_estado_mes",
+      "dominio": "accesos-str",
+      "porQue": "20261231001900 — entrega reservas, ingresos, comisión y gastos de una unidad en renta corta; sobre una unidad ajena expondría el dinero de otro propietario",
+      "garantia": "rol",
+      "evidencias": [
+        "anon",
+        "authenticated-cross-tenant"
+      ]
+    },
+    {
+      "nombre": "portal_accesos_operativos",
+      "dominio": "accesos-str",
+      "porQue": "20261231001900 — catálogo interno de las RPC del portal: EXECUTE revocado de PUBLIC, anon y authenticated",
+      "garantia": "privilegio",
+      "evidencias": [
+        "anon",
+        "authenticated"
+      ]
+    },
+    {
+      "nombre": "portal_accesos_normalizar",
+      "dominio": "accesos-str",
+      "porQue": "20261231001900 — validador interno de la selección: EXECUTE revocado de PUBLIC, anon y authenticated",
+      "garantia": "privilegio",
+      "evidencias": [
+        "anon",
+        "authenticated"
+      ]
+    },
+    {
+      "nombre": "portal_unidad_tiene_str",
+      "dominio": "accesos-str",
+      "porQue": "20261231001900 — dice si una unidad está en renta corta (lee solicitudes y propiedades de cualquier tenant): EXECUTE revocado de PUBLIC, anon y authenticated",
+      "garantia": "privilegio",
+      "evidencias": [
+        "anon",
+        "authenticated"
+      ]
+    },
+    {
       "nombre": "portal_baja_renta",
       "dominio": "baja-renta",
       "porQue": "20260827000000 — dar de baja la autorización de renta de una unidad ajena revoca accesos de residentes de otro tenant",

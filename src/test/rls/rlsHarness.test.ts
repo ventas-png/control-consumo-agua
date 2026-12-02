@@ -410,6 +410,24 @@ const PORTAL_FAMILIARES_RPCS: ReadonlyArray<{ name: string; args: ArgsRpc }> = [
 ]
 
 
+// Qué ve cada persona y estado mensual STR (20261231001900). Las dos públicas
+// abren exigiendo cliente del portal (rol) dueño de la unidad, o familiar con
+// 'str' en el estado: A es staff, así que es garantía de ROL. Las internas no
+// las puede ejecutar ningún usuario del navegador: garantía de PRIVILEGIO.
+const PORTAL_ACCESOS_STR_RPCS: ReadonlyArray<{ name: string; args: ArgsRpc }> = [
+  {
+    name: 'portal_actualizar_accesos',
+    args: (b) => ({ p_unidad_id: b.unidadId, p_cliente_id: b.clienteId, p_accesos: ['tickets'] }),
+  },
+  { name: 'portal_str_estado_mes', args: (b) => ({ p_unidad_id: b.unidadId, p_mes: '2026-11' }) },
+]
+
+const PORTAL_ACCESOS_STR_INTERNAS: ReadonlyArray<{ name: string; args: ArgsRpc }> = [
+  { name: 'portal_accesos_operativos', args: () => ({}) },
+  { name: 'portal_accesos_normalizar', args: () => ({ p_accesos: ['tickets'] }) },
+  { name: 'portal_unidad_tiene_str', args: (b) => ({ p_unidad_id: b.unidadId }) },
+]
+
 // RPC de baja de la autorización de renta (20260827000000). Es de ESCRITURA y
 // destructiva —revoca los accesos de inquilino y familiares de la unidad—, así
 // que un fallo de autorización aquí deja sin portal a residentes de otro
@@ -1193,6 +1211,41 @@ describe.skipIf(!ENABLED)('RLS harness (server-side, preview/sandbox)', () => {
       const negado = error !== null || (data ?? []).length === 0
       expect(negado, 'portal_accesos_de_unidad no debe exponer accesos ajenos').toBe(true)
     })
+  })
+
+  // ────────────────────────────────────────────────────────────────────────
+  // guard RPCs de accesos por persona y estado STR (20261231001900)
+  // ────────────────────────────────────────────────────────────────────────
+  describe('guard RPCs de accesos por persona y estado STR (20261231001900) — garantía de ROL', () => {
+    for (const { name, args } of PORTAL_ACCESOS_STR_RPCS) {
+      it(`${idEvidencia(name, 'anon')} anon NO puede ejecutar ${name}`, async () => {
+        const { data, error } = await anon.rpc(name, args(B))
+        expect(error, `anon no debe poder invocar ${name}`).not.toBeNull()
+        expect(data ?? null, `${name} no debe devolver datos a anon`).toBeNull()
+      })
+
+      it(`${idEvidencia(name, 'authenticated-cross-tenant')} authenticated (A) NO puede ejecutar ${name} sobre una unidad ajena`, async () => {
+        const { data, error } = await userA.rpc(name, args(B))
+        expect(error, `${name} sobre unidad ajena debe fallar`).not.toBeNull()
+        expect(data ?? null, `${name} no debe devolver datos`).toBeNull()
+      })
+    }
+  })
+
+  describe('guard RPCs internas de accesos y STR (20261231001900) — garantía de PRIVILEGIO', () => {
+    for (const { name, args } of PORTAL_ACCESOS_STR_INTERNAS) {
+      it(`${idEvidencia(name, 'anon')} anon NO puede ejecutar ${name}`, async () => {
+        const { data, error } = await anon.rpc(name, args(B))
+        expect(error, `anon no debe poder invocar ${name}`).not.toBeNull()
+        expect(data ?? null, `${name} no debe devolver datos a anon`).toBeNull()
+      })
+
+      it(`${idEvidencia(name, 'authenticated')} authenticated (empresa A) NO puede ejecutar ${name}`, async () => {
+        const { data, error } = await userA.rpc(name, args(B))
+        expect(error, `authenticated no debe poder invocar ${name}`).not.toBeNull()
+        expect(data ?? null, `${name} no debe devolver datos a authenticated`).toBeNull()
+      })
+    }
   })
 
   // ────────────────────────────────────────────────────────────────────────

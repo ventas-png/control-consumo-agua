@@ -43,7 +43,8 @@ vi.mock('../../../../domain/condominios/tabQueries', () => ({
   fetchHuespedesByReservas: vi.fn(async () => []),
 }))
 vi.mock('../../../../domain/portal/inquilinos', () => ({
-  fetchInquilinosDeUnidad: vi.fn(async () => ({ data: [] })),
+  fetchAccesosDeUnidad: vi.fn(async () => ({ data: [] })),
+  actualizarAccesos: vi.fn(),
   registrarInquilino: vi.fn(),
   quitarInquilino: vi.fn(),
   darDeBajaRenta: vi.fn(),

@@ -121,24 +121,35 @@ export function funcionPlanDeTab(id: PortalTab): FuncionPlanPortal | null {
 
 /**
  * Tabs del portal para el residente: las que su rol permite en la unidad, que
- * la empresa no apagó en ese condominio y —si se pasa `funcionesPlan`— cuya
- * función incluye el plan de la empresa. 'mi_unidad' siempre está.
+ * la empresa no apagó en ese condominio, —si se pasa `funcionesPlan`— cuya
+ * función incluye el plan de la empresa y —si no es el propietario y tiene una
+ * selección propia— las que el propietario le dio. 'mi_unidad' siempre está.
  *
  * `funcionesPlan` es lo que la empresa del condominio tiene en su plan. El
  * portal SIEMPRE lo pasa (vacío mientras no se sabe: no se ofrece lo que quizá
  * no está contratado). Sólo la vista previa de «Config. portal» lo omite: allí
  * se muestran las pestañas por rol y configuración, y la descripción de cada una
  * avisa cuáles dependen del plan.
+ *
+ * `accesos` es `unidad_residentes.accesos` de esa persona en esa unidad
+ * (20261231001900, ver lib/portalAccesos). Sin lista (NULL o un dato que no es
+ * lista) no recorta: es «lo de siempre» de su rol. Al propietario no lo toca.
  */
 export function tabsVisiblesPortal(
   rol: string | null | undefined,
   ocultos: readonly string[] | null | undefined,
   funcionesPlan?: ReadonlySet<string> | readonly string[],
+  accesos?: unknown,
 ): PortalTab[] {
   const apagados = new Set(normalizarTabsOcultos(ocultos))
   const plan = funcionesPlan === undefined ? null : new Set(funcionesPlan)
+  const esPropietario = !rol || rol === 'propietario'
+  const dados = !esPropietario && Array.isArray(accesos)
+    ? new Set(accesos.filter((x): x is string => typeof x === 'string'))
+    : null
   return tabsForRol(rol).filter(id => {
     if (apagados.has(id)) return false
+    if (dados && !PORTAL_TABS_FIJOS.includes(id) && !dados.has(id)) return false
     const funcion = funcionPlanDeTab(id)
     return !funcion || !plan || plan.has(funcion)
   })

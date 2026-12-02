@@ -23191,6 +23191,7 @@ export type Database = {
       }
       unidad_residentes: {
         Row: {
+          accesos: string[] | null
           activo: boolean
           cliente_id: string
           company_id: string
@@ -23205,6 +23206,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          accesos?: string[] | null
           activo?: boolean
           cliente_id: string
           company_id: string
@@ -23219,6 +23221,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          accesos?: string[] | null
           activo?: boolean
           cliente_id?: string
           company_id?: string
@@ -27618,6 +27621,7 @@ export type Database = {
       portal_accesos_de_unidad: {
         Args: { p_unidad_id: string }
         Returns: {
+          accesos: string[]
           activo: boolean
           cliente_email: string
           cliente_id: string
@@ -27629,6 +27633,10 @@ export type Database = {
           tiene_cuenta: boolean
           tipo: string
         }[]
+      }
+      portal_actualizar_accesos: {
+        Args: { p_accesos: string[]; p_cliente_id: string; p_unidad_id: string }
+        Returns: Json
       }
       portal_baja_renta: { Args: { p_unidad_id: string }; Returns: Json }
       portal_cancelar_reserva: { Args: { p_reserva_id: string }; Returns: Json }
@@ -27710,28 +27718,54 @@ export type Database = {
         Args: { p_cliente_id: string; p_unidad_id: string }
         Returns: Json
       }
-      portal_registrar_familiar: {
-        Args: {
-          p_cui_dui: string
-          p_email: string
-          p_fecha_nacimiento: string
-          p_nombre: string
-          p_telefono?: string
-          p_unidad_id: string
-        }
-        Returns: Json
-      }
-      portal_registrar_inquilino: {
-        Args: {
-          p_cui_dui: string
-          p_email: string
-          p_fecha_nacimiento: string
-          p_nombre: string
-          p_telefono?: string
-          p_unidad_id: string
-        }
-        Returns: Json
-      }
+      portal_registrar_familiar:
+        | {
+            Args: {
+              p_cui_dui: string
+              p_email: string
+              p_fecha_nacimiento: string
+              p_nombre: string
+              p_telefono?: string
+              p_unidad_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_accesos: string[]
+              p_cui_dui: string
+              p_email: string
+              p_fecha_nacimiento: string
+              p_nombre: string
+              p_telefono: string
+              p_unidad_id: string
+            }
+            Returns: Json
+          }
+      portal_registrar_inquilino:
+        | {
+            Args: {
+              p_cui_dui: string
+              p_email: string
+              p_fecha_nacimiento: string
+              p_nombre: string
+              p_telefono?: string
+              p_unidad_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_accesos: string[]
+              p_cui_dui: string
+              p_email: string
+              p_fecha_nacimiento: string
+              p_nombre: string
+              p_telefono: string
+              p_unidad_id: string
+            }
+            Returns: Json
+          }
       portal_reservar_amenidad: {
         Args: {
           p_amenidad_id: string
@@ -27802,6 +27836,10 @@ export type Database = {
           p_origen_id: string
         }
         Returns: { estado: string; repetida: boolean; solicitud_id: string }[]
+      }
+      portal_str_estado_mes: {
+        Args: { p_mes: string; p_unidad_id: string }
+        Returns: Json
       }
       presencia_anular: {
         Args: { p_motivo: string; p_registro_id: string }

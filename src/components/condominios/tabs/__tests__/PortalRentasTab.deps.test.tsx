@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   fetchContratosByUnidad: vi.fn(async () => []),
   fetchReservasStrByUnidad: vi.fn(async () => []),
   fetchHuespedesByReservas: vi.fn(async () => []),
-  fetchInquilinosDeUnidad: vi.fn(async () => ({ data: [] })),
+  fetchAccesosDeUnidad: vi.fn(async () => ({ data: [] })),
 }))
 
 vi.mock('../../../../lib/supabase', () => ({ supabase: { from: () => ({}) }, db: { from: () => ({}) } }))
@@ -33,7 +33,8 @@ vi.mock('../../../../domain/condominios/tabQueries', () => ({
   fetchHuespedesByReservas: h.fetchHuespedesByReservas,
 }))
 vi.mock('../../../../domain/portal/inquilinos', () => ({
-  fetchInquilinosDeUnidad: h.fetchInquilinosDeUnidad,
+  fetchAccesosDeUnidad: h.fetchAccesosDeUnidad,
+  actualizarAccesos: vi.fn(),
   registrarInquilino: vi.fn(),
   quitarInquilino: vi.fn(),
 }))
