@@ -2,8 +2,8 @@
 // actividad entrante: el mensaje que un residente acaba de mandar, la solicitud
 // que espera respuesta, el comunicado que acaba de salir. Estos tests fijan que
 // ahora sí aparecen, con la urgencia que les toca.
-import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import type {
   MensajePortal, SolicitudResidente, SolicitudConcierge, SolicitudCertificado,
@@ -126,5 +126,33 @@ describe('estado vacío', () => {
   it('sigue diciendo "Todo en orden" cuando no hay nada pendiente', () => {
     montar()
     expect(screen.getByText('Todo en orden')).toBeTruthy()
+  })
+})
+
+describe('cada aviso lleva a la sección donde se atiende', () => {
+  it('pulsar un mensaje del portal abre la pestaña Mensajes Portal', () => {
+    const ir = vi.fn()
+    montar({ mensajesPortal: [mensaje()], onIrATab: ir })
+    fireEvent.click(screen.getByRole('button', { name: /mensaje\(s\) nuevo\(s\) del portal/ }))
+    expect(ir).toHaveBeenCalledWith('mensajes_portal')
+  })
+
+  it('una autorización de renta abre Autorizac. Renta', () => {
+    const ir = vi.fn()
+    montar({ solicitudesRenta: [{ id: 'r1', estado: 'pendiente' } as SolicitudRentaUnidad], onIrATab: ir })
+    fireEvent.click(screen.getByRole('button', { name: /autorización\(es\) de renta/ }))
+    expect(ir).toHaveBeenCalledWith('solicitudes_renta')
+  })
+
+  it('sin permiso para ver la pestaña, el aviso se muestra pero no es un enlace', () => {
+    const ir = vi.fn()
+    montar({ mensajesPortal: [mensaje()], onIrATab: ir, puedeVer: () => false })
+    expect(screen.getByText(/mensaje\(s\) nuevo\(s\) del portal/)).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('sin navegación (vista suelta), ningún aviso es botón', () => {
+    montar({ mensajesPortal: [mensaje()] })
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
