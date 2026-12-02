@@ -5,7 +5,7 @@ import type {
 } from '../../../types'
 import {
   ESTADO_RESERVA_LABEL, ESTADOS_RESERVA, PLATAFORMA_LABEL, PLATAFORMAS,
-  mensajeErrorRentas, noches, reservasSolapadas,
+  mensajeErrorRentas, mesesDeReservas, noches, reservaEnMes, reservasSolapadas,
 } from '../../../domain/rentas/logica'
 import {
   MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, POLITICAS_CANCELACION, TIPO_CANCELACION_LABEL, cancelacionDe, claveReserva,
@@ -14,6 +14,7 @@ import {
 import { useReservasRentaMutations, type DatosReserva } from '../../../domain/rentas/mutations'
 import { cargarGrupo, fotosDe, guardarGrupo, retirarFotosHuespedes, type PersonaGrupo } from '../../../domain/rentas/grupo'
 import { formatCurrency, formatFechaCalendario } from '../../../lib/format'
+import { MESES } from '../../../lib/calendario'
 import { confirm, notify } from '../../shared/Dialog'
 import { EditModal } from '../../shared/EditModal'
 import { Button } from '../../shared/Button'
@@ -116,9 +117,16 @@ function formDe(r?: ReservaUnificada, propiedadId = '', liquidacion?: Liquidacio
 
 type Filtro = 'todas' | EstadoReservaRenta
 
+/** «Diciembre 2026» para un AAAA-MM. */
+function etiquetaMesLargo(mes: string): string {
+  const [y, m] = mes.split('-').map(Number)
+  return MESES[m - 1] ? `${MESES[m - 1]} ${y}` : mes
+}
+
 export default function ReservasTab({ propiedades, reservas, proyectos, conceptos, liquidaciones, companyId, hoy, permisos }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
   const [propiedadFiltro, setPropiedadFiltro] = useState('')
+  const [mesFiltro, setMesFiltro] = useState('')
   const [editando, setEditando] = useState<ReservaUnificada | 'nueva' | null>(null)
   const [importando, setImportando] = useState(false)
   // Personas del grupo: como estaban y como quedan.
@@ -154,9 +162,17 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
   // Sólo las de corto plazo llevan reservas por noche; las inactivas no reciben nuevas.
   const deCortoPlazo = useMemo(() => propiedades.filter(p => p.tipo_renta === 'corto_plazo'), [propiedades])
 
-  const visibles = useMemo(() => reservas.filter(r =>
-    (filtro === 'todas' || r.estado === filtro) && (propiedadFiltro === '' || r.propiedad_id === propiedadFiltro)),
-  [reservas, filtro, propiedadFiltro])
+  // Propiedad y mes acotan primero; los conteos de los chips de estado salen de ahí.
+  const acotadas = useMemo(() => reservas.filter(r =>
+    (propiedadFiltro === '' || r.propiedad_id === propiedadFiltro) && (mesFiltro === '' || reservaEnMes(r, mesFiltro))),
+  [reservas, propiedadFiltro, mesFiltro])
+  const visibles = useMemo(() => acotadas.filter(r => filtro === 'todas' || r.estado === filtro), [acotadas, filtro])
+  const meses = useMemo(() => {
+    const lista = mesesDeReservas(reservas)
+    // El mes actual siempre se puede elegir, aunque todavía no tenga reservas.
+    const actual = hoy.slice(0, 7)
+    return lista.includes(actual) ? lista : [...lista, actual].sort((a, b) => b.localeCompare(a))
+  }, [reservas, hoy])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(prev => ({ ...prev, [k]: v }))
   const abrir = (r: ReservaUnificada | 'nueva') => {
@@ -330,14 +346,19 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
           ariaLabel="Filtrar por estado"
           value={filtro} onChange={setFiltro}
           options={[
-            { value: 'todas', label: 'Todas', count: reservas.length },
-            ...ESTADOS_RESERVA.map(e => ({ value: e as Filtro, label: ESTADO_RESERVA_LABEL[e], count: reservas.filter(r => r.estado === e).length })),
+            { value: 'todas', label: 'Todas', count: acotadas.length },
+            ...ESTADOS_RESERVA.map(e => ({ value: e as Filtro, label: ESTADO_RESERVA_LABEL[e], count: acotadas.filter(r => r.estado === e).length })),
           ]}
         />
         <select value={propiedadFiltro} onChange={e => setPropiedadFiltro(e.target.value)} aria-label="Filtrar por propiedad"
           style={{ ...campo, maxWidth: '280px' }}>
           <option value="">Todas las propiedades</option>
           <OpcionesPropiedad propiedades={deCortoPlazo} proyectos={proyectos} />
+        </select>
+        <select value={mesFiltro} onChange={e => setMesFiltro(e.target.value)} aria-label="Filtrar por mes"
+          title="Reservas con al menos una noche en el mes" style={{ ...campo, maxWidth: '200px' }}>
+          <option value="">Todos los meses</option>
+          {meses.map(m => <option key={m} value={m}>{etiquetaMesLargo(m)}</option>)}
         </select>
       </div>
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { ArticuloInventarioRenta, ContratoRenta, PropiedadRenta, ReservaRenta, ReservaSTR, ReservaUnificada } from '../../../types'
 import {
   contratoActivo, diasEntre, diasParaVencer, mensajeErrorRentas, noches, numeroONulo, ocupacionDePropiedad,
-  fotosPorBorrar, reservaCubre, reservasSolapadas, resumenCartera, resumenInventario, unificarReservas,
+  fotosPorBorrar, mesesDeReservas, reservaCubre, reservaEnMes, reservasSolapadas, resumenCartera, resumenInventario, unificarReservas,
 } from '../logica'
 
 const HOY = '2026-11-16'
@@ -213,5 +213,38 @@ describe('numeroONulo', () => {
     expect(numeroONulo('0')).toBe(0)
     expect(numeroONulo('-3')).toBeUndefined()
     expect(numeroONulo('abc')).toBeUndefined()
+  })
+})
+
+describe('filtro por mes', () => {
+  const est = (fecha_entrada: string, fecha_salida: string) => ({ fecha_entrada, fecha_salida })
+
+  it('una reserva entra en cada mes donde tiene al menos una noche', () => {
+    const cruza = est('2026-11-28', '2026-12-03')
+    expect(reservaEnMes(cruza, '2026-11')).toBe(true)
+    expect(reservaEnMes(cruza, '2026-12')).toBe(true)
+    expect(reservaEnMes(cruza, '2026-10')).toBe(false)
+    expect(reservaEnMes(cruza, '2027-01')).toBe(false)
+  })
+
+  it('salir el día 1 no mete la reserva en ese mes', () => {
+    expect(reservaEnMes(est('2026-11-28', '2026-12-01'), '2026-12')).toBe(false)
+    expect(reservaEnMes(est('2026-11-28', '2026-12-01'), '2026-11')).toBe(true)
+  })
+
+  it('diciembre pasa a enero del año siguiente; sin noches cuenta en el mes de entrada', () => {
+    expect(reservaEnMes(est('2026-12-30', '2027-01-02'), '2027-01')).toBe(true)
+    expect(reservaEnMes(est('2026-12-15', '2026-12-15'), '2026-12')).toBe(true)
+  })
+
+  it('lista los meses con noches reservadas, del más reciente al más viejo, sin repetir', () => {
+    expect(mesesDeReservas([
+      est('2026-11-28', '2026-12-03'), est('2026-12-10', '2026-12-13'),
+      est('2027-02-01', '2027-03-01'), est('2026-09-30', '2026-10-01'),
+    ])).toEqual(['2027-02', '2026-12', '2026-11', '2026-09'])
+  })
+
+  it('una fecha basura no rompe la lista', () => {
+    expect(mesesDeReservas([est('', ''), est('2026-05-01', '2999-01-01')]).length).toBeLessThanOrEqual(37)
   })
 })
