@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Invariantes de 20261231001600_rentas_contratos_administracion, ejercidas COMO
+-- Invariantes de 20261231001800_rentas_contratos_administracion, ejercidas COMO
 -- cada persona. Storage se ejerce con las sentencias que la API ejecuta.
 --   A · catálogo: columnas, bucket privado sólo PDF, policies, ACL
 --   T · tipo y tramos de comisión (CHECK) + coherencia con el tipo de propiedad

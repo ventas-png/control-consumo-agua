@@ -5,7 +5,7 @@ import { usePermissionsContext } from '../shared/PermissionsContext'
 import { TabStrip } from '../shared/TabStrip'
 import { useProyectosQuery, useUnidadesQuery } from '../../domain/agua/queries'
 import {
-  useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useInventarioRentaQuery, useLiquidacionesRentaQuery,
+  useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useInventarioRentaQuery, useRevisionesInventarioQuery, useLiquidacionesRentaQuery,
   usePropiedadesRentaQuery, useReservasRentaQuery, useReservasStrEnlazadasQuery,
 } from '../../domain/rentas/queries'
 import { liquidacionesPorReserva, resumenCarteraMes } from '../../domain/rentas/finanzas'
@@ -61,6 +61,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
   const { data: gastos = [] } = useGastosRentaQuery(companyId, permisos.finanzas.ver)
   const liquidaciones = useMemo(() => liquidacionesPorReserva(liquidacionesLista), [liquidacionesLista])
   const { data: inventario = [] } = useInventarioRentaQuery(companyId, permisos.inventario.ver)
+  const { data: revisionesInventario = [] } = useRevisionesInventarioQuery(companyId, permisos.inventario.ver && tab === 'inventario')
   const { data: proyectos = [] } = useProyectosQuery(companyId)
   const { data: unidades = [] } = useUnidadesQuery(companyId)
 
@@ -139,6 +140,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
           <InventarioTab
             propiedades={propiedades} proyectos={proyectos} inventario={inventario}
             companyId={companyId ?? ''} moneda={moneda} hoy={hoy} permisos={permisos.inventario}
+            revisiones={revisionesInventario} puedeProgramar={permisos.propiedades.editar}
           />
         )}
       </div>

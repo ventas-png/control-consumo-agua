@@ -32,6 +32,8 @@ export interface PropiedadRenta {
   /** Horario de la propiedad, `HH:MM[:SS]` (20261231001200): se preselecciona en una reserva nueva. */
   hora_check_in?: string | null
   hora_check_out?: string | null
+  /** Cada cuántos días toca revisar su inventario; null = sin programar (20261231001700). */
+  inventario_revision_dias?: number | null
   notas: string | null
   creado_por?: string | null
   created_at: string
@@ -175,8 +177,50 @@ export interface ArticuloInventarioRenta {
   notas: string | null
   /** Rutas en el bucket privado `rentas-inventario` (`<empresa>/<propiedad>/…`), hasta 6 (20261202000000). */
   fotos: string[]
+  /** Hay que reponerlo (lo marca la revisión o quien edita el artículo). 20261231001700. */
+  requiere_reemplazo?: boolean
+  /** Observación de la última revisión sobre este artículo. */
+  nota_revision?: string | null
   created_at: string
   updated_at: string
+}
+
+// ── Revisiones del inventario (20261231001700) ───────────────────────────────
+
+/** Una revisión del inventario de una propiedad. Sólo la escribe `rentas_inventario_registrar_revision`. */
+export interface RevisionInventarioRenta {
+  id: string
+  company_id: string
+  propiedad_id: string
+  /** AAAA-MM-DD en la zona de la empresa. */
+  fecha: string
+  realizada_por: string | null
+  realizada_por_nombre: string
+  notas: string | null
+  articulos: number
+  buenos: number
+  regulares: number
+  danados: number
+  faltantes: number
+  por_reemplazar: number
+  /** Artículos cuyo estado o marca de reemplazo cambió en la revisión. */
+  cambios: number
+  created_at: string
+}
+
+/** Foto de un artículo en una revisión: se conserva aunque el artículo se elimine (`articulo_id` null). */
+export interface RevisionInventarioItem {
+  id: string
+  revision_id: string
+  articulo_id: string | null
+  nombre: string
+  categoria: CategoriaInventarioRenta
+  ambiente: string | null
+  cantidad: number
+  estado_anterior: EstadoArticuloRenta
+  estado: EstadoArticuloRenta
+  requiere_reemplazo: boolean
+  nota: string | null
 }
 
 // ── Finanzas (20261128000000) ────────────────────────────────────────────────

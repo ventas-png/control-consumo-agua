@@ -157,7 +157,7 @@ describe('resumenInventario', () => {
       articulo('3', { cantidad: 3, valor_unitario: 50, estado: 'faltante' }),
       articulo('4', { cantidad: 4 }),
     ])
-    expect(r).toEqual({ articulos: 4, unidades: 10, valor: 700, danados: 1, faltantes: 1 })
+    expect(r).toEqual({ articulos: 4, unidades: 10, valor: 700, danados: 1, faltantes: 1, porReemplazar: 0 })
   })
 })
 

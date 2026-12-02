@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { ArticuloInventarioRenta, EstadoArticuloRenta, PropiedadRenta, Proyecto } from '../../../types'
+import type { ArticuloInventarioRenta, EstadoArticuloRenta, PropiedadRenta, Proyecto, RevisionInventarioRenta } from '../../../types'
 import {
   CATEGORIA_INVENTARIO_LABEL, ESTADO_ARTICULO_LABEL, ESTADOS_ARTICULO, mensajeErrorRentas, resumenInventario,
 } from '../../../domain/rentas/logica'
@@ -17,6 +17,7 @@ import type { PermisosModulo } from '../RentasSection'
 import { TONO_ARTICULO, accionesFila, barraFiltros, campo, encabezadoTab, fila, rejillaTiles, td, tenue, th, thead } from '../ui'
 import { ArticuloInventarioModal } from './ArticuloInventarioModal'
 import { OpcionesPropiedad } from '../OpcionesPropiedad'
+import { RevisionesPanel } from '../inventario/RevisionesPanel'
 
 interface Props {
   propiedades: PropiedadRenta[]
@@ -27,11 +28,15 @@ interface Props {
   moneda: string
   hoy: string
   permisos: PermisosModulo
+  /** Historial de revisiones (20261231001700), de la más reciente a la más antigua. */
+  revisiones?: RevisionInventarioRenta[]
+  /** Puede editar propiedades: fija cada cuánto se revisa el inventario. */
+  puedeProgramar?: boolean
 }
 
-type Filtro = 'todos' | EstadoArticuloRenta
+type Filtro = 'todos' | 'reemplazo' | EstadoArticuloRenta
 
-export default function InventarioTab({ propiedades, proyectos = [], inventario, companyId, moneda, hoy, permisos }: Props) {
+export default function InventarioTab({ propiedades, proyectos = [], inventario, companyId, moneda, hoy, permisos, revisiones = [], puedeProgramar = false }: Props) {
   const [propiedadId, setPropiedadId] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [buscar, setBuscar] = useState('')
@@ -45,7 +50,7 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
   const visibles = useMemo(() => {
     const q = buscar.trim().toLowerCase()
     return dePropiedad.filter(a =>
-      (filtro === 'todos' || a.estado === filtro)
+      (filtro === 'todos' || (filtro === 'reemplazo' ? a.requiere_reemplazo === true : a.estado === filtro))
       && (q === '' || [a.nombre, a.ambiente, a.numero_serie].some(v => (v ?? '').toLowerCase().includes(q))))
   }, [dePropiedad, filtro, buscar])
 
@@ -56,6 +61,16 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
       await actualizar.mutateAsync({ id: a.id, patch: { estado, fecha_revision: hoy } })
     } catch (e) {
       notify({ variant: 'error', title: 'No se pudo cambiar el estado', text: mensajeErrorRentas(e, 'Intenta de nuevo.') })
+    }
+  }
+
+  // Ya se repuso: se quita la marca y la observación de la revisión.
+  const repuesto = async (a: ArticuloInventarioRenta) => {
+    try {
+      await actualizar.mutateAsync({ id: a.id, patch: { requiere_reemplazo: false, nota_revision: null } })
+      notify({ variant: 'success', title: `«${a.nombre}» ya no está por reemplazar`, duration: 1500 })
+    } catch (e) {
+      notify({ variant: 'error', title: 'No se pudo quitar la marca', text: mensajeErrorRentas(e, 'Intenta de nuevo.') })
     }
   }
 
@@ -101,7 +116,13 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
             <StatTile label="Valor del inventario" value={formatCurrency(resumen.valor, moneda)} hint="Sin contar lo faltante" icon="💰" />
             <StatTile label="Dañados" value={resumen.danados} tone={resumen.danados > 0 ? 'warning' : undefined} icon="🛠️" />
             <StatTile label="Faltantes" value={resumen.faltantes} tone={resumen.faltantes > 0 ? 'danger' : undefined} icon="❓" />
+            <StatTile label="Por reemplazar" value={resumen.porReemplazar} tone={resumen.porReemplazar > 0 ? 'warning' : undefined} icon="🔁" />
           </div>
+
+          <RevisionesPanel
+            propiedadId={propiedadId} propiedades={propiedades} proyectos={proyectos} inventario={inventario} revisiones={revisiones}
+            companyId={companyId} moneda={moneda} hoy={hoy} puedeRevisar={permisos.editar} puedeProgramar={puedeProgramar}
+            onElegirPropiedad={setPropiedadId} />
 
           <div style={barraFiltros}>
             <FilterChips<Filtro>
@@ -110,6 +131,7 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
               options={[
                 { value: 'todos', label: 'Todos', count: dePropiedad.length },
                 ...ESTADOS_ARTICULO.map(e => ({ value: e as Filtro, label: ESTADO_ARTICULO_LABEL[e], count: dePropiedad.filter(a => a.estado === e).length })),
+                { value: 'reemplazo' as Filtro, label: 'Por reemplazar', count: resumen.porReemplazar },
               ]}
             />
           </div>
@@ -162,6 +184,18 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
                           </select>
                         ) : <StatusBadge tone={TONO_ARTICULO[a.estado]}>{ESTADO_ARTICULO_LABEL[a.estado]}</StatusBadge>}
                         {a.fecha_revision && <div style={tenue}>Revisado {formatFechaCalendario(a.fecha_revision)}</div>}
+                        {a.requiere_reemplazo && (
+                          <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            <StatusBadge tone="warning">🔁 Reemplazar</StatusBadge>
+                            {permisos.editar && (
+                              <button type="button" onClick={() => void repuesto(a)} aria-label={`Marcar ${a.nombre} como repuesto`}
+                                style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--at-ink-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                                Ya se repuso
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {a.nota_revision && <div style={{ ...tenue, maxWidth: 220, overflowWrap: 'anywhere' }}>{a.nota_revision}</div>}
                       </td>
                       {(permisos.editar || permisos.eliminar) && (
                         <td style={{ ...td, textAlign: 'center' }}>

@@ -242,7 +242,57 @@ npx vitest run src/domain/rentas src/components/rentas src/hooks/__tests__/usePe
 - La pestaña STR de Condominios todavía no usa este horario.
 
 
-## Contratos de administración y PDF del contrato (migración `20261231001600_rentas_contratos_administracion`)
+## Revisiones del inventario (migración `20261231001700_rentas_inventario_revisiones`)
+
+El inventario guardaba de cada artículo su estado y una sola fecha de revisión: cambiarlo desde la tabla pisaba lo
+anterior y no dejaba rastro de quién revisó ni de cómo estaba antes. Ahora hay tres cosas en *Rentas › Inventario*, con
+una propiedad elegida:
+
+- **Imprimir inventario.** PDF con todo lo asignado a la propiedad, ambiente por ambiente: artículo, categoría, cantidad,
+  valor, estado, y una columna de observaciones (en blanco para anotar a mano, o con la nota de la última revisión).
+  Lleva líneas de firma «Entrega» y «Recibe»: sirve como acta de entrega o como hoja para llevar a una revisión.
+- **Revisar inventario.** La persona recorre la propiedad ambiente por ambiente (pensado para el teléfono) y por cada
+  artículo toca cómo lo encontró —Bueno, Regular, Dañado, Faltante—, marca **Necesita reemplazo** y, si quiere, escribe
+  qué le pasa. «Lo demás está igual» confirma de un toque lo que no cambió. Al **Terminar revisión** se registra todo
+  junto.
+- **Historial.** Cada revisión queda con fecha, quién la hizo, cuántos artículos revisó y qué encontró, y su **Acta
+  PDF** (cómo estaba cada artículo, cómo quedó, y arriba lo que pide atención).
+
+### Reglas
+
+- **Lo que no se revisa no se toca**: ni cambia de estado ni recibe fecha de revisión nueva. Si quedan pendientes, la
+  pantalla avisa cuántos antes de registrar.
+- **Todo o nada.** `rentas_inventario_registrar_revision(propiedad, notas, artículos)` crea la revisión, copia los
+  artículos y actualiza el inventario en una transacción. Es lo único que escribe el historial: las dos tablas
+  (`rentas_inventario_revisiones`, `rentas_inventario_revision_items`) no tienen política de escritura para clientes, así
+  que una revisión no se edita, no se borra y no se puede fabricar por la API.
+- **Quién revisa**: quien hoy puede cambiar el estado de un artículo —`rentas.inventario.view` + `.edit` sobre una
+  propiedad que alcanza—. **Quién lee el historial**: quien lee el inventario.
+- **El acta es una copia.** Guarda nombre, ambiente, cantidad y estados de cada artículo; si después el artículo se
+  renombra o se elimina, el acta sigue igual. Al eliminar la propiedad se va su historial.
+- **Por reemplazar** es independiente del estado. En la tabla aparece como marca «Reemplazar» con su nota, hay un filtro
+  y un mosaico con el total, y «Ya se repuso» la quita.
+- **El avance se guarda en el dispositivo** mientras se revisa (por empresa y propiedad): cerrar la ventana o perder la
+  señal no lo borra. Sólo cuenta lo que se registra al terminar; el borrador no se comparte entre dispositivos.
+
+### Cada cuánto toca
+
+`rentas_propiedades.inventario_revision_dias` (NULL = sin programar). Se elige junto al botón de revisar —cada mes, 2, 3
+o 6 meses, o cada año— y requiere `rentas.propiedades.edit`. La pestaña muestra «Próxima revisión», «Toca revisar en N
+días» (desde 7 días antes) o «Revisión vencida hace N días», y con «Todas las propiedades» lista a cuáles les toca. Es
+un aviso en pantalla: **no envía correos ni notificaciones**.
+
+### Archivos
+
+| Qué | Dónde |
+|---|---|
+| Migración | `supabase/migrations/20261231001700_rentas_inventario_revisiones.sql` |
+| Suite SQL (42 comprobaciones, 7 mutantes) | `supabase/tests/rentas_inventario_revisiones/` |
+| Lógica pura | `src/domain/rentas/inventarioRevision.ts` |
+| Pantalla | `src/components/rentas/inventario/` (`RevisionesPanel`, `RevisionInventarioModal`, `inventarioPdf`) |
+| Recuperación | `scripts/reversion-rentas-inventario-revisiones.sql` |
+| CI | paso «Rentas · revisiones del inventario» en `coverage.yml` |
+## Contratos de administración y PDF del contrato (migración `20261231001800_rentas_contratos_administracion`)
 
 La pestaña **Contratos** lleva dos tipos (`rentas_contratos.tipo`):
 

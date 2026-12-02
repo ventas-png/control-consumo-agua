@@ -92,7 +92,7 @@ export const BUCKET_RENTAS_HUESPEDES = 'rentas-huespedes'
 
 /**
  * PDF de los contratos de Rentas (arrendamiento y administración,
- * 20261231001600). Bucket PRIVADO, sólo PDF. Ruta
+ * 20261231001800). Bucket PRIVADO, sólo PDF. Ruta
  * `<company_id>/<propiedad_id>/<archivo>.pdf`; la policy aplica la regla de
  * `rentas_contratos` y sólo deja borrar un archivo que ningún contrato nombra
  * (se guarda la fila primero, se retira después).

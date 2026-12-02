@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
-# Verificación EJECUTABLE de 20261231001600_rentas_contratos_administracion.
+# Verificación EJECUTABLE de 20261231001800_rentas_contratos_administracion.
 #
 # QUÉ HACE
 #   1 · fixture   el de rentas_modulo (esquema mínimo de Supabase con Storage,
@@ -24,7 +24,7 @@ STRI="$RAIZ/supabase/tests/str_importacion"
 MIGS="$RAIZ/supabase/migrations"
 RENTAS="$MIGS/20261125000000_rentas_modulo.sql"
 FOTOS="$MIGS/20261202000000_rentas_inventario_fotos.sql"
-NUESTRA="$MIGS/20261231001600_rentas_contratos_administracion.sql"
+NUESTRA="$MIGS/20261231001800_rentas_contratos_administracion.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
 export PATH

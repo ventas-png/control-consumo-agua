@@ -68,6 +68,37 @@ export function useInventarioRentaMutations(companyId?: string) {
   return useGuardar<ArticuloInventarioRenta>('rentas_inventario', c => [rentasKeys.inventario(c) as unknown as unknown[]], companyId)
 }
 
+/** Un artículo de la revisión, como lo recibe `rentas_inventario_registrar_revision`. */
+export interface ItemRevisionPayload {
+  articulo_id: string
+  estado: ArticuloInventarioRenta['estado']
+  requiere_reemplazo: boolean
+  nota: string | null
+}
+
+/**
+ * Registra una revisión del inventario de una propiedad (20261231001700). La
+ * base crea el historial y actualiza los artículos en una sola transacción:
+ * o queda todo, o no queda nada.
+ */
+export function useRegistrarRevisionInventario(companyId?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { propiedadId: string; notas: string | null; items: ItemRevisionPayload[] }) => {
+      const id = await runQuery<string>((signal) =>
+        supabase.rpc('rentas_inventario_registrar_revision', {
+          p_propiedad: vars.propiedadId, p_notas: vars.notas, p_items: vars.items,
+        }).abortSignal(signal))
+      if (!id) throw new QueryError('No se pudo registrar la revisión')
+      return id
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: rentasKeys.inventario(companyId) })
+      void qc.invalidateQueries({ queryKey: rentasKeys.revisionesInventario(companyId) })
+    },
+  })
+}
+
 /**
  * Retira fotos del inventario del bucket. Va DESPUÉS de guardar o borrar la
  * fila: la policy no deja borrar una foto que alguna fila nombra todavía. Sin
