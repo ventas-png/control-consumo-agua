@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS public.rentas_inventario_revision_items (
            AND estado_anterior IN ('bueno', 'regular', 'danado', 'faltante'))
 );
 
+-- Llave directa a la empresa, además de la compuesta hacia la revisión: toda
+-- columna company_id de `public` lleva la suya (lo exige la purga de empresas,
+-- supabase/tests/purgar_empresa). Va aparte del CREATE TABLE para que aplicar la
+-- migración dos veces la deje igual.
+ALTER TABLE public.rentas_inventario_revision_items DROP CONSTRAINT IF EXISTS rentas_inv_revision_items_company_fk;
+ALTER TABLE public.rentas_inventario_revision_items ADD CONSTRAINT rentas_inv_revision_items_company_fk
+  FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
 COMMENT ON TABLE public.rentas_inventario_revision_items IS
   'Manejo de Rentas: foto de cada artículo en una revisión (estado anterior y nuevo, reemplazo, nota). Copia inmutable para el acta.';
 
