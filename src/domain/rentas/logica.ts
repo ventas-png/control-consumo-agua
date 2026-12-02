@@ -142,6 +142,43 @@ export function reservasSolapadas(
     && r.fecha_entrada < salida && entrada < r.fecha_salida)
 }
 
+/** Primer día del mes siguiente a un AAAA-MM, como AAAA-MM-DD. */
+function inicioMesSiguiente(mes: string): string {
+  const [y, m] = mes.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
+}
+
+/**
+ * ¿La estancia tiene alguna noche dentro del mes `mes` (AAAA-MM)? Cuenta por
+ * noches, igual que el solape: una salida el día 1 no mete la reserva en ese
+ * mes. Una reserva sin noches (entrada = salida) cuenta en el mes de entrada.
+ */
+export function reservaEnMes(r: Pick<ReservaUnificada, 'fecha_entrada' | 'fecha_salida'>, mes: string): boolean {
+  const inicio = `${mes}-01`
+  const fin = inicioMesSiguiente(mes)
+  if (r.fecha_entrada >= fin) return false
+  return r.fecha_salida > inicio || r.fecha_entrada >= inicio
+}
+
+/** Los meses (AAAA-MM) con al menos una noche reservada, del más reciente al más viejo. */
+export function mesesDeReservas(reservas: Pick<ReservaUnificada, 'fecha_entrada' | 'fecha_salida'>[]): string[] {
+  const meses = new Set<string>()
+  for (const r of reservas) {
+    const primero = r.fecha_entrada.slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(primero)) continue
+    meses.add(primero)
+    // Tope de seguridad: una fecha de salida errónea no debe generar siglos de meses.
+    let mes = primero
+    for (let i = 0; i < 36; i++) {
+      const siguiente = inicioMesSiguiente(mes)
+      if (r.fecha_salida <= siguiente) break
+      mes = siguiente.slice(0, 7)
+      meses.add(mes)
+    }
+  }
+  return [...meses].sort((a, b) => b.localeCompare(a))
+}
+
 export type Ocupacion = 'ocupada' | 'disponible' | 'mantenimiento' | 'inactiva'
 export const OCUPACION_LABEL: Record<Ocupacion, string> = {
   ocupada: 'Ocupada', disponible: 'Disponible', mantenimiento: 'En mantenimiento', inactiva: 'Inactiva',

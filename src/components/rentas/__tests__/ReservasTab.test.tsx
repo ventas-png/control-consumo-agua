@@ -118,6 +118,36 @@ describe('lista unificada', () => {
 
 })
 
+describe('filtro por mes', () => {
+  const lista = [
+    r('r1', 'rentas', 'ind', 'Ana Pérez', '2026-12-10', '2026-12-13'),
+    r('r2', 'rentas', 'ind', 'Luis Mora', '2026-11-28', '2026-12-02'),
+    r('r3', 'rentas', 'ind', 'Eva Ruiz', '2027-01-05', '2027-01-08'),
+  ]
+  const selectorMes = () => screen.getByRole('combobox', { name: 'Filtrar por mes' }) as HTMLSelectElement
+
+  it('ofrece los meses con reservas (y el actual), del más reciente al más viejo', () => {
+    montar(todos, lista)
+    expect([...selectorMes().options].map(o => o.textContent)).toEqual(
+      ['Todos los meses', 'Enero 2027', 'Diciembre 2026', 'Noviembre 2026'])
+  })
+
+  it('muestra las reservas con noches en el mes elegido y los conteos se ajustan', () => {
+    montar(todos, lista)
+    fireEvent.change(selectorMes(), { target: { value: '2026-12' } })
+    expect(screen.getByText('Ana Pérez')).toBeTruthy()
+    expect(screen.getByText('Luis Mora')).toBeTruthy()
+    expect(screen.queryByText('Eva Ruiz')).toBeNull()
+    expect(screen.getByRole('radio', { name: /Todas/ }).textContent).toContain('2')
+    fireEvent.change(selectorMes(), { target: { value: '2027-01' } })
+    expect(screen.queryByText('Ana Pérez')).toBeNull()
+    expect(screen.getByText('Eva Ruiz')).toBeTruthy()
+    fireEvent.change(selectorMes(), { target: { value: '' } })
+    expect(screen.getByText('Ana Pérez')).toBeTruthy()
+    expect(screen.getByText('Eva Ruiz')).toBeTruthy()
+  })
+})
+
 describe('cancelar una reserva: qué pasó con el dinero', () => {
   const cancelarDesdeLaFila = (lista = reservas) => {
     montar(todos, lista)
