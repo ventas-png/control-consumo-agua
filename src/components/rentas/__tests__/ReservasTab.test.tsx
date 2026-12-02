@@ -358,7 +358,7 @@ describe('desglose de cobro', () => {
   it('editar carga el desglose guardado; sin tocarlo, una reserva sin desglose no escribe ninguno', async () => {
     liquidaciones = new Map([['rentas:r1', { id: 'l1', company_id: 'c1', propiedad_id: 'ind', reserva_id: 'r1', reserva_str_id: null, moneda: 'USD', importes: { a1: 120 }, created_at: '', updated_at: '' }]])
     montar()
-    expect(within(fila('Ana Pérez')).getByText('con desglose')).toBeTruthy()
+    expect(within(fila('Ana Pérez')).getByRole('button', { name: /Ver el desglose/ })).toBeTruthy()
     fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: /Editar/ }))
     expect((within(screen.getByRole('dialog')).getByLabelText('Tarifa de la habitación') as HTMLInputElement).value).toBe('120')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
@@ -371,6 +371,30 @@ describe('desglose de cobro', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(h.actualizar).toHaveBeenCalledTimes(1))
     expect((h.actualizar.mock.calls[0] as unknown as [{ importes?: unknown }])[0].importes).toBeUndefined()
+  })
+})
+
+describe('ver el desglose sin editar', () => {
+  it('«Ver desglose» lo despliega debajo de la fila, sólo para leer, y se vuelve a ocultar', () => {
+    liquidaciones = new Map([['rentas:r1', { id: 'l1', company_id: 'c1', propiedad_id: 'ind', reserva_id: 'r1', reserva_str_id: null, moneda: 'USD',
+      importes: { h1: 150, a1: 130, a2: 10 }, created_at: '', updated_at: '' }]])
+    montar({ ...todos, editar: false, eliminar: false })
+    expect(screen.queryByText('Tarifa de la habitación')).toBeNull()
+    fireEvent.click(within(fila('Ana Pérez')).getByRole('button', { name: 'Ver el desglose de la reserva de Ana Pérez' }))
+    const huesped = screen.getByRole('region', { name: 'Cobro al huésped' })
+    expect(within(huesped).getByText('Tarifa al huésped')).toBeTruthy()
+    expect(within(huesped).getByText('Total pagado por el huésped')).toBeTruthy()
+    const recibido = screen.getByRole('region', { name: 'Recibido por el anfitrión' })
+    expect(within(recibido).getByText('− Descuentos aplicados')).toBeTruthy()
+    expect(within(recibido).getByText('Total recibido').nextElementSibling?.textContent).toMatch(/120/)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar el desglose de la reserva de Ana Pérez' }))
+    expect(screen.queryByRole('region', { name: 'Cobro al huésped' })).toBeNull()
+  })
+
+  it('una reserva sin desglose no ofrece el botón', () => {
+    montar()
+    expect(screen.queryByRole('button', { name: /Ver el desglose/ })).toBeNull()
   })
 })
 

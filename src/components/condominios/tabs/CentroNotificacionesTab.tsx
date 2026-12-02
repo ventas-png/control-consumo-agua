@@ -8,6 +8,7 @@ import {
   SolicitudMudanzaUnidad, ComunicadoCondominio,
 } from '../../../types'
 import { tint } from '../../shared/statusTone'
+import type { CondominioTab } from '../tabRegistry'
 
 interface Props {
   cuotas: CuotaCondominio[]
@@ -30,6 +31,10 @@ interface Props {
   solicitudesRenta: SolicitudRentaUnidad[]
   solicitudesMudanza: SolicitudMudanzaUnidad[]
   comunicados: ComunicadoCondominio[]
+  /** Abre la pestaña donde se atiende el aviso. Sin él, los avisos no son enlaces. */
+  onIrATab?: (tab: CondominioTab) => void
+  /** Si la persona puede ver esa pestaña; si no, el aviso se muestra pero no enlaza. */
+  puedeVer?: (tab: CondominioTab) => boolean
 }
 
 type Urgencia = 'critico' | 'alto' | 'medio' | 'info'
@@ -42,6 +47,8 @@ interface Notificacion {
   titulo: string
   detalle: string
   accion?: string
+  /** Pestaña donde se atiende: pulsar el aviso lleva ahí. */
+  destino?: CondominioTab
   conteo?: number
 }
 
@@ -65,7 +72,7 @@ export default function CentroNotificacionesTab({
   cuotas, tickets, reservas, polizas, sugerencias, vencimientosExtra,
   inspecciones, contratos, unidades, moneda,
   mensajesPortal, solicitudes, solicitudesConcierge, certificados,
-  solicitudesRenta, solicitudesMudanza, comunicados,
+  solicitudesRenta, solicitudesMudanza, comunicados, onIrATab, puedeVer,
 }: Props) {
   // Dentro del render y no a nivel de módulo: este panel se deja abierto, y con
   // la fecha congelada al import "pendientes este mes" seguía contando el mes
@@ -79,7 +86,7 @@ export default function CentroNotificacionesTab({
     // ── Finanzas ──────────────────────────────────────────────────────────────
     const morosas = cuotas.filter(c => c.estado === 'moroso')
     if (morosas.length > 0) lista.push({
-      id: 'cuotas-morosas', urgencia: 'critico', categoria: 'finanzas',
+      id: 'cuotas-morosas', destino: 'cuotas', urgencia: 'critico', categoria: 'finanzas',
       titulo: `${morosas.length} cuota(s) en estado moroso`,
       detalle: `Total pendiente: ${moneda} ${morosas.reduce((s, c) => s + c.monto, 0).toLocaleString('es', { minimumFractionDigits: 2 })}`,
       accion: 'Ver en Finanzas → Cuotas',
@@ -88,16 +95,17 @@ export default function CentroNotificacionesTab({
 
     const pendientesMes = cuotas.filter(c => c.estado === 'pendiente' && c.periodo === mesActual)
     if (pendientesMes.length > 0) lista.push({
-      id: 'cuotas-pendientes', urgencia: 'alto', categoria: 'finanzas',
+      id: 'cuotas-pendientes', destino: 'cuotas', urgencia: 'alto', categoria: 'finanzas',
       titulo: `${pendientesMes.length} cuota(s) pendientes este mes`,
       detalle: `${moneda} ${pendientesMes.reduce((s, c) => s + c.monto, 0).toLocaleString('es', { minimumFractionDigits: 2 })} por cobrar`,
+      accion: 'Ver en Finanzas → Cuotas',
       conteo: pendientesMes.length,
     })
 
     // ── Mantenimiento ─────────────────────────────────────────────────────────
     const urgentes = tickets.filter(t => t.estado === 'abierto' && t.prioridad === 'urgente')
     if (urgentes.length > 0) lista.push({
-      id: 'tickets-urgentes', urgencia: 'critico', categoria: 'mantenimiento',
+      id: 'tickets-urgentes', destino: 'kanban_tickets', urgencia: 'critico', categoria: 'mantenimiento',
       titulo: `${urgentes.length} ticket(s) urgente(s) sin atender`,
       detalle: urgentes.map(t => t.titulo).slice(0, 3).join(' · ') + (urgentes.length > 3 ? '…' : ''),
       accion: 'Ver en Operaciones → Kanban',
@@ -106,17 +114,19 @@ export default function CentroNotificacionesTab({
 
     const abiertosAltos = tickets.filter(t => t.estado === 'abierto' && t.prioridad === 'alta')
     if (abiertosAltos.length > 0) lista.push({
-      id: 'tickets-altos', urgencia: 'alto', categoria: 'mantenimiento',
+      id: 'tickets-altos', destino: 'mantenimiento', urgencia: 'alto', categoria: 'mantenimiento',
       titulo: `${abiertosAltos.length} ticket(s) de prioridad alta abiertos`,
       detalle: abiertosAltos.map(t => t.titulo).slice(0, 2).join(' · '),
+      accion: 'Ver en Operaciones → Mantenimiento',
       conteo: abiertosAltos.length,
     })
 
     const ticketsSinAsignar = tickets.filter(t => t.estado === 'abierto' && !t.asignado_a)
     if (ticketsSinAsignar.length > 0) lista.push({
-      id: 'tickets-sin-asignar', urgencia: 'medio', categoria: 'mantenimiento',
+      id: 'tickets-sin-asignar', destino: 'mantenimiento', urgencia: 'medio', categoria: 'mantenimiento',
       titulo: `${ticketsSinAsignar.length} ticket(s) sin personal asignado`,
       detalle: 'Requieren asignación para avanzar',
+      accion: 'Ver en Operaciones → Mantenimiento',
       conteo: ticketsSinAsignar.length,
     })
 
@@ -126,18 +136,19 @@ export default function CentroNotificacionesTab({
       return d >= 0 && d <= 30
     })
     if (polizasVencen30.length > 0) lista.push({
-      id: 'polizas-vencen', urgencia: 'critico', categoria: 'normativa',
+      id: 'polizas-vencen', destino: 'polizas', urgencia: 'critico', categoria: 'normativa',
       titulo: `${polizasVencen30.length} póliza(s) vencen en ≤ 30 días`,
       detalle: polizasVencen30.map(p => `${p.tipo} (${diasHasta(p.fecha_vencimiento)}d)`).join(' · '),
-      accion: 'Ver en Administración → Pólizas',
+      accion: 'Ver en Administración → Seguros',
       conteo: polizasVencen30.length,
     })
 
     const inspeccionesReprobadas = inspecciones.filter(i => i.resultado === 'reprobado')
     if (inspeccionesReprobadas.length > 0) lista.push({
-      id: 'inspecciones-reprobadas', urgencia: 'critico', categoria: 'normativa',
+      id: 'inspecciones-reprobadas', destino: 'inspecciones', urgencia: 'critico', categoria: 'normativa',
       titulo: `${inspeccionesReprobadas.length} inspección(es) reprobada(s)`,
       detalle: inspeccionesReprobadas.map(i => String(i.tipo)).join(' · '),
+      accion: 'Ver en Administración → Inspecciones',
       conteo: inspeccionesReprobadas.length,
     })
 
@@ -146,9 +157,10 @@ export default function CentroNotificacionesTab({
       return !v.renovado && d >= 0 && d <= 15
     })
     if (vencimientosCriticos.length > 0) lista.push({
-      id: 'vencimientos-criticos', urgencia: 'alto', categoria: 'normativa',
+      id: 'vencimientos-criticos', destino: 'vencimientos_criticos', urgencia: 'alto', categoria: 'normativa',
       titulo: `${vencimientosCriticos.length} vencimiento(s) crítico(s) en ≤ 15 días`,
       detalle: vencimientosCriticos.map(v => `${v.titulo} (${diasHasta(v.fecha_vencimiento)}d)`).join(' · '),
+      accion: 'Ver en Administración → Vencimientos',
       conteo: vencimientosCriticos.length,
     })
 
@@ -156,7 +168,7 @@ export default function CentroNotificacionesTab({
     const mensajesNuevos = mensajesPortal.filter(m => m.estado === 'nuevo')
     const emergencias = mensajesNuevos.filter(m => m.tipo === 'emergencia')
     if (emergencias.length > 0) lista.push({
-      id: 'portal-emergencias', urgencia: 'critico', categoria: 'comunicacion',
+      id: 'portal-emergencias', destino: 'mensajes_portal', urgencia: 'critico', categoria: 'comunicacion',
       titulo: `${emergencias.length} emergencia(s) reportada(s) desde el portal`,
       detalle: emergencias.map(m => `${m.unidad_nombre ?? 'Unidad'} — ${m.asunto}`).slice(0, 3).join(' · '),
       accion: 'Ver en Residentes → Mensajes del portal',
@@ -165,7 +177,7 @@ export default function CentroNotificacionesTab({
 
     const mensajesNormales = mensajesNuevos.filter(m => m.tipo !== 'emergencia')
     if (mensajesNormales.length > 0) lista.push({
-      id: 'portal-mensajes', urgencia: 'alto', categoria: 'comunicacion',
+      id: 'portal-mensajes', destino: 'mensajes_portal', urgencia: 'alto', categoria: 'comunicacion',
       titulo: `${mensajesNormales.length} mensaje(s) nuevo(s) del portal sin leer`,
       detalle: mensajesNormales.map(m => `${m.unidad_nombre ?? 'Unidad'} — ${m.asunto}`).slice(0, 3).join(' · ')
         + (mensajesNormales.length > 3 ? '…' : ''),
@@ -180,7 +192,7 @@ export default function CentroNotificacionesTab({
       return d <= 0 && d >= -7
     })
     if (comunicadosRecientes.length > 0) lista.push({
-      id: 'comunicados-recientes', urgencia: 'info', categoria: 'comunicacion',
+      id: 'comunicados-recientes', destino: 'comunicados', urgencia: 'info', categoria: 'comunicacion',
       titulo: `${comunicadosRecientes.length} comunicado(s) publicado(s) en los últimos 7 días`,
       detalle: comunicadosRecientes.map(c => c.titulo).slice(0, 3).join(' · '),
       accion: 'Ver en Comunidad → Comunicados',
@@ -188,29 +200,29 @@ export default function CentroNotificacionesTab({
     })
 
     // ── Solicitudes: una tarjeta por cola, para que se vea CUÁL está atascada ──
-    const colasSolicitud: { id: string; etiqueta: string; urgencia: Urgencia; pendientes: number; accion: string }[] = [
+    const colasSolicitud: { id: string; etiqueta: string; urgencia: Urgencia; pendientes: number; accion: string; destino: CondominioTab }[] = [
       {
-        id: 'solicitudes-residente', etiqueta: 'solicitud(es) de residente',
+        id: 'solicitudes-residente', destino: 'solicitudes', etiqueta: 'solicitud(es) de residente',
         urgencia: 'alto', accion: 'Ver en Residentes → Solicitudes',
         pendientes: solicitudes.filter(s => s.estado === 'pendiente').length,
       },
       {
-        id: 'solicitudes-renta', etiqueta: 'autorización(es) de renta',
+        id: 'solicitudes-renta', destino: 'solicitudes_renta', etiqueta: 'autorización(es) de renta',
         urgencia: 'alto', accion: 'Ver en Residentes → Autorizac. Renta',
         pendientes: solicitudesRenta.filter(s => s.estado === 'pendiente').length,
       },
       {
-        id: 'solicitudes-mudanza', etiqueta: 'autorización(es) de mudanza',
+        id: 'solicitudes-mudanza', destino: 'solicitudes_mudanza', etiqueta: 'autorización(es) de mudanza',
         urgencia: 'alto', accion: 'Ver en Residentes → Autorizac. Mudanza',
         pendientes: solicitudesMudanza.filter(s => s.estado === 'pendiente').length,
       },
       {
-        id: 'solicitudes-certificado', etiqueta: 'solicitud(es) de certificado',
+        id: 'solicitudes-certificado', destino: 'certificados', etiqueta: 'solicitud(es) de certificado',
         urgencia: 'medio', accion: 'Ver en Administración → Certificados',
         pendientes: certificados.filter(s => s.estado === 'pendiente').length,
       },
       {
-        id: 'solicitudes-concierge', etiqueta: 'pedido(s) de concierge',
+        id: 'solicitudes-concierge', destino: 'concierge', etiqueta: 'pedido(s) de concierge',
         urgencia: 'medio', accion: 'Ver en Servicios → Concierge',
         pendientes: solicitudesConcierge.filter(s => s.estado === 'pendiente').length,
       },
@@ -221,7 +233,7 @@ export default function CentroNotificacionesTab({
         id: cola.id, urgencia: cola.urgencia, categoria: 'residentes',
         titulo: `${cola.pendientes} ${cola.etiqueta} sin resolver`,
         detalle: 'Esperando respuesta de la administración',
-        accion: cola.accion,
+        accion: cola.accion, destino: cola.destino,
         conteo: cola.pendientes,
       })
     }
@@ -229,16 +241,16 @@ export default function CentroNotificacionesTab({
     // ── Comunidad ─────────────────────────────────────────────────────────────
     const sugerenciasPendientes = sugerencias.filter(s => s.estado === 'pendiente')
     if (sugerenciasPendientes.length > 0) lista.push({
-      id: 'sugerencias-pendientes', urgencia: 'medio', categoria: 'comunidad',
+      id: 'sugerencias-pendientes', destino: 'buzon_sugerencias', urgencia: 'medio', categoria: 'comunidad',
       titulo: `${sugerenciasPendientes.length} sugerencia(s)/queja(s) sin responder`,
       detalle: `${sugerencias.filter(s => s.estado === 'en_revision').length} en revisión adicionales`,
-      accion: 'Ver en Comunidad → Conflictos',
+      accion: 'Ver en Comunicación → Sugerencias',
       conteo: sugerenciasPendientes.length,
     })
 
     const reservasPendientes = reservas.filter(r => r.estado === 'pendiente')
     if (reservasPendientes.length > 0) lista.push({
-      id: 'reservas-pendientes', urgencia: 'medio', categoria: 'comunidad',
+      id: 'reservas-pendientes', destino: 'amenidades', urgencia: 'medio', categoria: 'comunidad',
       titulo: `${reservasPendientes.length} reserva(s) de amenidades pendientes de confirmar`,
       detalle: reservasPendientes.map(r => `${r.amenidad_nombre ?? 'Amenidad'} — ${r.fecha}`).slice(0, 3).join(' · '),
       accion: 'Ver en Instalaciones → Amenidades',
@@ -252,7 +264,7 @@ export default function CentroNotificacionesTab({
       return c.estado === 'activo' && d >= 0 && d <= 30
     })
     if (contratosVencen30.length > 0) lista.push({
-      id: 'contratos-vencen', urgencia: 'alto', categoria: 'residentes',
+      id: 'contratos-vencen', destino: 'arrendamientos', urgencia: 'alto', categoria: 'residentes',
       titulo: `${contratosVencen30.length} contrato(s) de arrendamiento vencen en ≤ 30 días`,
       detalle: contratosVencen30.map(c => `${c.arrendatario_nombre} (${diasHasta(c.fecha_fin!)}d)`).join(' · '),
       accion: 'Ver en Residentes → Arrendamientos',
@@ -270,7 +282,7 @@ export default function CentroNotificacionesTab({
     // Buenas noticias
     const ticketsResueltosMes = tickets.filter(t => t.estado === 'resuelto' && t.fecha_cierre?.startsWith(mesActual)).length
     if (ticketsResueltosMes > 0) lista.push({
-      id: 'tickets-resueltos', urgencia: 'info', categoria: 'mantenimiento',
+      id: 'tickets-resueltos', destino: 'mantenimiento', urgencia: 'info', categoria: 'mantenimiento',
       titulo: `${ticketsResueltosMes} ticket(s) resuelto(s) este mes`,
       detalle: 'Buen rendimiento del equipo de mantenimiento',
     })
@@ -316,9 +328,9 @@ export default function CentroNotificacionesTab({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {notificaciones.map(n => {
             const cfg = URG[n.urgencia]
-            return (
-              <div key={n.id} style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 10, padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                <div style={{ fontSize: 18, flexShrink: 0, marginTop: 1 }}>{CAT_ICON[n.categoria]}</div>
+            const destino = n.destino && onIrATab && (puedeVer?.(n.destino) ?? true) ? n.destino : null
+            const contenido = (<>
+                <div style={{ fontSize: 18, flexShrink: 0, marginTop: 1 }} aria-hidden="true">{CAT_ICON[n.categoria]}</div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: cfg.color }}>{n.titulo}</span>
@@ -331,9 +343,24 @@ export default function CentroNotificacionesTab({
                     )}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--at-ink-2)' }}>{n.detalle}</div>
-                  {n.accion && <div style={{ fontSize: 10, color: cfg.color, marginTop: 4, fontStyle: 'italic' }}>→ {n.accion}</div>}
+                  {n.accion && (
+                    <div style={{ fontSize: 10, color: cfg.color, marginTop: 4, fontStyle: 'italic', textDecoration: destino ? 'underline' : undefined }}>
+                      → {n.accion}
+                    </div>
+                  )}
                 </div>
-              </div>
+                {destino && <div style={{ fontSize: 16, color: cfg.color, alignSelf: 'center' }} aria-hidden="true">›</div>}
+            </>)
+            const caja = { background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 10, padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' } as const
+            // Con destino, todo el aviso es un botón que abre la pestaña donde se atiende.
+            return destino ? (
+              <button key={n.id} type="button" onClick={() => onIrATab?.(destino)}
+                aria-label={`${n.titulo}. ${n.accion ?? 'Abrir'}`}
+                style={{ ...caja, width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
+                {contenido}
+              </button>
+            ) : (
+              <div key={n.id} style={caja}>{contenido}</div>
             )
           })}
         </div>
