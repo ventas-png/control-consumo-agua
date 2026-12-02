@@ -96,6 +96,13 @@ CREATE TABLE public.unidad_residentes (
 
 -- Helpers de acceso de staff, reducidos a lo que distinguen en producción:
 -- el rol de la persona y que el proyecto sea de SU empresa.
+--
+-- Y con la MISMA lógica de tres valores que producción: para una sesión sin
+-- perfil (sólo auth.users) has_company_owner_company_access devuelve NULL
+-- (NULL = 'company_owner' AND NULL = p), no false. Por eso estos helpers no
+-- llevan COALESCE(…, false): uno «más prolijo» que el real esconde justo el
+-- fail-open que vigila supabase/tests/fail_open_sin_perfil. has_super_admin_access
+-- sí da false, como el real para una sesión de API (20261029000000).
 CREATE FUNCTION public.mi_rol() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT role FROM public.app_users WHERE id = auth.uid() AND activo
 $$;
@@ -107,23 +114,24 @@ CREATE FUNCTION public.has_super_admin_access() RETURNS boolean LANGUAGE sql STA
 $$;
 CREATE FUNCTION public.has_company_owner_company_access(p_company_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT COALESCE(public.mi_rol() = 'company_owner' AND public.mi_empresa() = p_company_id, false)
+  SELECT public.mi_rol() = 'company_owner' AND public.mi_empresa() = p_company_id
 $$;
 CREATE FUNCTION public.has_admin_project_access(p_project_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT COALESCE(public.mi_rol() = 'admin'
-    AND EXISTS (SELECT 1 FROM public.projects p WHERE p.id = p_project_id AND p.company_id = public.mi_empresa()), false)
+  SELECT public.mi_rol() = 'admin'
+    AND EXISTS (SELECT 1 FROM public.projects p WHERE p.id = p_project_id AND p.company_id = public.mi_empresa())
 $$;
 CREATE FUNCTION public.has_operator_project_access(p_project_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT COALESCE(public.mi_rol() = 'operator'
-    AND EXISTS (SELECT 1 FROM public.projects p WHERE p.id = p_project_id AND p.company_id = public.mi_empresa()), false)
+  SELECT public.mi_rol() = 'operator'
+    AND EXISTS (SELECT 1 FROM public.projects p WHERE p.id = p_project_id AND p.company_id = public.mi_empresa())
 $$;
 
 -- ── Padrón ──────────────────────────────────────────────────────────────────
 --   c1 Las Flores → p1 Edificio SQ       c2 Mirador → p2 Torre M
 --   Personas: a1 dueña c1 · a2 admin c1 · a3 operador c1 · a4 visor c1
 --             b1 dueño c2 · e1 super admin · r3 cliente (propietario de U3)
+--             f9 SINAPP: sesión con login y SIN perfil (sólo auth.users)
 --   Unidades de p1:
 --     U1 Apto 1B   sin cliente; contacto «Adcare, S.A.»; enlace VIEJO en token_portal
 --     U2 Apto 2A   propietario CLI2 (unidades.cliente_id) SIN cuenta
@@ -145,7 +153,8 @@ INSERT INTO auth.users (id, email) VALUES
   ('a4000000-0000-0000-0000-000000000004', 'visor@flores.test'),
   ('b1000000-0000-0000-0000-000000000001', 'dueno@mirador.test'),
   ('e1000000-0000-0000-0000-000000000001', 'plataforma@saas.test'),
-  ('d3000000-0000-0000-0000-000000000003', 'tres@residente.test');
+  ('d3000000-0000-0000-0000-000000000003', 'tres@residente.test'),
+  ('f9000000-0000-0000-0000-000000000009', 'sinperfil@x.test');   -- sin fila en app_users
 
 INSERT INTO public.clientes (id, codigo, nombre, email, telefono, cui_dui, fecha_nacimiento) VALUES
   ('0c200000-0000-0000-0000-000000000002', 'C-0002', 'Beatriz Dos', 'beatriz@viejo.test', '5555-0002', '2222', '1980-02-02'),

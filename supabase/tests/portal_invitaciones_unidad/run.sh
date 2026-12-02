@@ -105,6 +105,9 @@ PY
 mutante "sólo el staff emite" \
   "    RAISE EXCEPTION 'No autorizado para generar el enlace de esta unidad.' USING ERRCODE = '42501';" \
   "    NULL;" 1
+mutante "la sesión sin perfil no emite (NULL no es «sí»)" \
+  ") IS NOT TRUE THEN" \
+  ") IS FALSE THEN" 1
 mutante "sólo quien emite lee los tokens" \
   $'USING (\n    public.has_super_admin_access()' \
   $'USING (\n    true OR public.has_super_admin_access()' 1
@@ -135,4 +138,4 @@ mutante "se conserva el DPI que no vino" \
 echo
 echo "✅ portal_invitaciones_unidad: el enlace lo emite y lo ve sólo el staff de la"
 echo "   unidad, vale 7 días y una sola vez, y al usarse deja al propietario con su"
-echo "   ficha al día, su membresía y su perfil del portal; diez mutantes rompen la suite."
+echo "   ficha al día, su membresía y su perfil del portal; once mutantes rompen la suite."

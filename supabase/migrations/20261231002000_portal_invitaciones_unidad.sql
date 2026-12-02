@@ -136,12 +136,18 @@ BEGIN
     RAISE EXCEPTION 'Unidad no encontrada.' USING ERRCODE = 'no_data_found';
   END IF;
 
-  IF NOT (
-    public.has_super_admin_access()
-    OR public.has_company_owner_company_access(v_u.company_id)
-    OR public.has_admin_project_access(v_u.project_id)
-    OR public.has_operator_project_access(v_u.project_id)
-  ) THEN
+  -- `IS NOT TRUE` y no `NOT (...)`: para una sesión sin perfil (o sin JWT) los
+  -- helpers devuelven NULL, y `IF NOT NULL` no entra: sería fail-open
+  -- (lo vigila supabase/tests/fail_open_sin_perfil).
+  IF (
+    auth.uid() IS NOT NULL
+    AND (
+      public.has_super_admin_access()
+      OR public.has_company_owner_company_access(v_u.company_id)
+      OR public.has_admin_project_access(v_u.project_id)
+      OR public.has_operator_project_access(v_u.project_id)
+    )
+  ) IS NOT TRUE THEN
     RAISE EXCEPTION 'No autorizado para generar el enlace de esta unidad.' USING ERRCODE = '42501';
   END IF;
 

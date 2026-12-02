@@ -73,7 +73,8 @@ BEGIN
   FOREACH quien IN ARRAY ARRAY[
     'a4000000-0000-0000-0000-000000000004',   -- visor de la misma empresa
     'b1000000-0000-0000-0000-000000000001',   -- dueño de OTRA empresa
-    'd3000000-0000-0000-0000-000000000003'    -- residente (cliente)
+    'd3000000-0000-0000-0000-000000000003',   -- residente (cliente)
+    'f9000000-0000-0000-0000-000000000009'    -- login SIN perfil: los helpers dan NULL
   ] LOOP
     PERFORM pg_temp.como(quien);
     BEGIN
@@ -85,7 +86,7 @@ BEGIN
   END LOOP;
   SELECT count(*) INTO despues FROM public.portal_invitaciones_unidad;
   IF despues <> antes THEN RAISE EXCEPTION 'A3: los intentos rechazados dejaron filas'; END IF;
-  RAISE NOTICE 'OK A3 visor, otra empresa y residente no emiten (42501) ni dejan rastro';
+  RAISE NOTICE 'OK A3 visor, otra empresa, residente y sesión sin perfil no emiten (42501) ni dejan rastro';
 END $$;
 
 DO $$
@@ -107,16 +108,17 @@ BEGIN
   PERFORM pg_temp.como('a2000000-0000-0000-0000-000000000002');
   SELECT count(*) INTO n FROM public.portal_invitaciones_unidad;
   IF n = 0 THEN RAISE EXCEPTION 'B1: el admin no ve los enlaces de su proyecto'; END IF;
-  FOREACH n IN ARRAY ARRAY[1, 2, 3] LOOP
+  FOREACH n IN ARRAY ARRAY[1, 2, 3, 4] LOOP
     PERFORM pg_temp.como((ARRAY['a4000000-0000-0000-0000-000000000004',
                                 'b1000000-0000-0000-0000-000000000001',
-                                'd3000000-0000-0000-0000-000000000003'])[n]);
+                                'd3000000-0000-0000-0000-000000000003',
+                                'f9000000-0000-0000-0000-000000000009'])[n]);
     IF (SELECT count(*) FROM public.portal_invitaciones_unidad) <> 0 THEN
       RAISE EXCEPTION 'B1: la persona % de la lista ve tokens que no puede emitir', n;
     END IF;
   END LOOP;
   RESET ROLE;
-  RAISE NOTICE 'OK B1 sólo quien emite lee los tokens (visor, otra empresa y residente: 0 filas)';
+  RAISE NOTICE 'OK B1 sólo quien emite lee los tokens (visor, otra empresa, residente y sesión sin perfil: 0 filas)';
 END $$;
 
 DO $$
