@@ -14,7 +14,7 @@ vi.mock('../../../hooks/usePlanLimits', () => ({ usePlanLimits: () => ({ max_pro
 vi.mock('../../../lib/featureFlags', () => ({ useFeatureFlags: () => ({ has: () => false }) }))
 vi.mock('../../../lib/permissions', () => ({ isExemptPlatformRole: () => true }))
 vi.mock('../EmpresaProyectosSection', () => ({ EmpresaProyectosSection: (p: { puedeCrear?: boolean }) => { capturado.puedeCrear.push(p.puedeCrear); return null } }))
-for (const m of ['EmpresaHeaderCard', 'EmpresaUsuariosSection', 'StripePayPalConfig', 'PayfacConfigSection', 'RecargoTarjetaConfig', 'GoogleEmailConfig', 'WhatsAppConfig', 'CompanyBrandingSection', 'SsoConfigSection']) {
+for (const m of ['EmpresaHeaderCard', 'EmpresaUsuariosSection', 'StripePayPalConfig', 'PayfacConfigSection', 'RecargoTarjetaConfig', 'InformePropietarioConfig', 'GoogleEmailConfig', 'WhatsAppConfig', 'CompanyBrandingSection', 'SsoConfigSection']) {
   vi.doMock(`../${m}`, () => ({ [m]: () => null }))
 }
 

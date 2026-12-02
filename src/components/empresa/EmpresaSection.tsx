@@ -18,6 +18,7 @@ import { StripePayPalConfig } from './StripePayPalConfig'
 import { PayfacConfigSection } from './PayfacConfigSection'
 import { RecargoTarjetaConfig } from './RecargoTarjetaConfig'
 import { GoogleEmailConfig } from './GoogleEmailConfig'
+import { InformePropietarioConfig } from './InformePropietarioConfig'
 import { WhatsAppConfig } from './WhatsAppConfig'
 import { usePlanLimits } from '../../hooks/usePlanLimits'
 import { EmpresaHeaderCard } from './EmpresaHeaderCard'
@@ -94,6 +95,18 @@ export function EmpresaSection({ currentUser }: Props) {
         proyectos={proyectos}
         onReload={reload}
       />
+
+      {/* Informe periódico de proyectos en PDF: es del propietario (RLS + 403 de la función de borde). */}
+      {companyId && currentUser.role === 'company_owner' && (
+        <div style={{
+          background: 'var(--at-surface)',
+          borderRadius: '16px', padding: '24px',
+          border: '1px solid var(--at-line)',
+          marginTop: '24px',
+        }}>
+          <InformePropietarioConfig companyId={companyId} />
+        </div>
+      )}
 
       {/* Configuración de Pagos Online */}
       {companyId && (

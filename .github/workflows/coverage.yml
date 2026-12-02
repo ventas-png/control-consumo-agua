@@ -1245,6 +1245,20 @@ jobs:
           PGPORT_TEST: 55592
         run: supabase/tests/modulos_por_proyecto/run.sh
 
+      # 20261231001500: informe periódico de proyectos para el propietario. La
+      # configuración (frecuencia + correos extra) y el registro de envíos son del
+      # PRINCIPAL de cada empresa: un administrador ni los lee. Los correos extra
+      # tienen forma de correo también por la API (acaban en una cabecera `To`).
+      # El despacho diario mide «hoy» en la zona de la empresa, pide cada periodo
+      # cerrado una sola vez, reintenta un fallo dentro de la ventana y salta a
+      # las empresas suspendidas o con el informe apagado. CONTROL NEGATIVO: siete
+      # mutantes.
+      - name: Informe para el propietario
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55611
+        run: supabase/tests/informes_propietario/run.sh
+
       # 20261031000200: carga masiva de ACTIVIDADES del catálogo (plantillas_tarea_cargo)
       # desde una plantilla propia, con insumos, herramientas y equipo por NOMBRE
       # (columnas por tipo, «;», cantidad «x n», «!» obligatoria), y recursos EN BLOQUE

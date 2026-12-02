@@ -52,6 +52,13 @@ verify_jwt = false
 [functions.housekeeping-limpieza]
 verify_jwt = false
 
+# Informe periódico de proyectos para el propietario: lo invoca pg_cron
+# (dispatch_informes_propietario → service_role) o el propietario con su JWT
+# («Enviar ahora» / «Ver PDF»). verify_jwt=false: valida el token a mano
+# (service_role en tiempo constante, o company_owner / super_admin).
+[functions.informe-proyectos]
+verify_jwt = false
+
 # Aviso de paquete al residente: autentica con service key o JWT de la empresa.
 [functions.notify-package]
 verify_jwt = false
