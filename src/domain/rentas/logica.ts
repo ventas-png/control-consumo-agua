@@ -179,16 +179,19 @@ export interface ResumenInventario {
   valor: number
   danados: number
   faltantes: number
+  /** Artículos marcados para reponer (20261231001700). */
+  porReemplazar: number
 }
 
 export function resumenInventario(articulos: ArticuloInventarioRenta[]): ResumenInventario {
-  const r: ResumenInventario = { articulos: articulos.length, unidades: 0, valor: 0, danados: 0, faltantes: 0 }
+  const r: ResumenInventario = { articulos: articulos.length, unidades: 0, valor: 0, danados: 0, faltantes: 0, porReemplazar: 0 }
   for (const a of articulos) {
     r.unidades += a.cantidad
     // Lo que falta no está: no suma al valor de lo que hay en la propiedad.
     if (a.estado !== 'faltante') r.valor += a.cantidad * (a.valor_unitario ?? 0)
     if (a.estado === 'danado') r.danados += 1
     if (a.estado === 'faltante') r.faltantes += 1
+    if (a.requiere_reemplazo) r.porReemplazar += 1
   }
   return r
 }

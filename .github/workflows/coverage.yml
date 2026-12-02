@@ -1259,6 +1259,18 @@ jobs:
           PGPORT_TEST: 55611
         run: supabase/tests/informes_propietario/run.sh
 
+      # 20261231001700: revisiones periódicas del inventario de Rentas. La función
+      # rentas_inventario_registrar_revision es lo ÚNICO que escribe el historial:
+      # actualiza el inventario y deja el acta en una transacción, con las mismas
+      # compuertas que editar un artículo (empresa, servicio, proyecto, permiso).
+      # El historial es de sólo lectura para clientes y el acta sobrevive a que el
+      # artículo se elimine. CONTROL NEGATIVO: siete mutantes.
+      - name: Rentas · revisiones del inventario
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55612
+        run: supabase/tests/rentas_inventario_revisiones/run.sh
+
       # 20261031000200: carga masiva de ACTIVIDADES del catálogo (plantillas_tarea_cargo)
       # desde una plantilla propia, con insumos, herramientas y equipo por NOMBRE
       # (columnas por tipo, «;», cantidad «x n», «!» obligatoria), y recursos EN BLOQUE
