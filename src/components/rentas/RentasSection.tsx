@@ -124,7 +124,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
         )}
         {tab === 'contratos' && (
           <ContratosTab
-            propiedades={propiedades} proyectos={proyectos} contratos={contratos}
+            propiedades={propiedades} proyectos={proyectos} contratos={contratos} unidades={unidades}
             companyId={companyId ?? ''} hoy={hoy} permisos={permisos.contratos}
           />
         )}

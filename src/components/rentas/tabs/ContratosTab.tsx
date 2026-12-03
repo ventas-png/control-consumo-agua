@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
-import type { ContratoRenta, EstadoContratoRenta, PropiedadRenta, Proyecto, TipoContratoRenta } from '../../../types'
+import type { ContratoRenta, EstadoContratoRenta, PropiedadRenta, Proyecto, TipoContratoRenta, Unidad } from '../../../types'
 import {
   DIAS_AVISO_VENCIMIENTO, ESTADO_CONTRATO_LABEL, ESTADOS_CONTRATO, TIPO_CONTRATO_LABEL, TIPO_RENTA_LABEL, TIPOS_CONTRATO,
-  cierreDeAdministracion, diasParaVencer, fotosPorBorrar, mensajeErrorRentas, numeroONulo, tarifasDeFormulario,
+  cierreDeAdministracion, diasParaVencer, propietarioSugerido, type DatosPropietario, fotosPorBorrar, mensajeErrorRentas, numeroONulo, tarifasDeFormulario,
   type TramoForm,
 } from '../../../domain/rentas/logica'
 import { retirarDocumentosContrato, useContratosRentaMutations } from '../../../domain/rentas/mutations'
+import { clientePropietarioDeUnidad } from '../../../domain/rentas/queries'
 import { BUCKET_RENTAS_CONTRATOS } from '../../../domain/shared/buckets'
 import { formatCurrency, formatFechaCalendario } from '../../../lib/format'
 import { confirm, notify } from '../../shared/Dialog'
@@ -27,6 +28,8 @@ interface Props {
   /** Para agrupar el selector de propiedad por condominio. */
   proyectos?: Pick<Proyecto, 'id' | 'nombre'>[]
   contratos: ContratoRenta[]
+  /** Unidades de los condominios: de la enlazada (y su cliente) se propone el propietario. */
+  unidades?: Pick<Unidad, 'id' | 'propietario_nombre' | 'propietario_telefono' | 'propietario_email' | 'cliente_id'>[]
   companyId: string
   hoy: string
   permisos: PermisosModulo
@@ -78,7 +81,7 @@ function resumenTramos(c: ContratoRenta): string {
 type Filtro = 'todos' | EstadoContratoRenta
 type FiltroTipo = 'todos' | TipoContratoRenta
 
-export default function ContratosTab({ propiedades, proyectos = [], contratos, companyId, hoy, permisos }: Props) {
+export default function ContratosTab({ propiedades, proyectos = [], contratos, unidades = [], companyId, hoy, permisos }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('vigente')
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos')
   const [editando, setEditando] = useState<ContratoRenta | 'nuevo' | null>(null)
@@ -90,6 +93,39 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
   const docsVistos = useRef(new Set<string>())
 
   const propiedadPorId = useMemo(() => new Map(propiedades.map(p => [p.id, p])), [propiedades])
+  const unidadPorId = useMemo(() => new Map(unidades.map(u => [u.id, u])), [unidades])
+
+  // Lo último que se propuso: si el campo sigue igual (nadie lo tocó), otra propiedad lo puede reemplazar.
+  const propuesto = useRef<DatosPropietario>({ nombre: '', identificacion: '', telefono: '', email: '' })
+  /** Llena los datos del propietario vacíos o que siguen como se propusieron; lo que el operario escribió no se toca. */
+  const completarPropietario = (propiedadId: string, d: DatosPropietario) => setForm(prev => {
+    if (prev.tipo !== 'administracion' || prev.propiedad_id !== propiedadId) return prev
+    const antes = propuesto.current
+    propuesto.current = d
+    const o = (actual: string, viejo: string, nuevo: string) => (actual.trim() && actual !== viejo ? actual : nuevo)
+    return {
+      ...prev,
+      inquilino_nombre: o(prev.inquilino_nombre, antes.nombre, d.nombre),
+      inquilino_identificacion: o(prev.inquilino_identificacion, antes.identificacion, d.identificacion),
+      inquilino_telefono: o(prev.inquilino_telefono, antes.telefono, d.telefono),
+      inquilino_email: o(prev.inquilino_email, antes.email, d.email),
+    }
+  })
+  /**
+   * Contrato de administración: propone el propietario de la propiedad, de su
+   * unidad enlazada y, si la unidad tiene cliente en el padrón, de ese cliente
+   * (que trae la identificación).
+   */
+  const proponerPropietario = (propiedadId: string) => {
+    const p = propiedadPorId.get(propiedadId)
+    const u = p?.unidad_id ? unidadPorId.get(p.unidad_id) : undefined
+    completarPropietario(propiedadId, propietarioSugerido(p, u))
+    if (u?.cliente_id) {
+      void clientePropietarioDeUnidad(u.cliente_id)
+        .then(c => { if (c) completarPropietario(propiedadId, propietarioSugerido(p, u, c)) })
+        .catch(() => undefined)
+    }
+  }
   // Arrendamiento: todo lo que no es corto plazo. Administración: cualquier propiedad.
   const rentables = useMemo(() => propiedades.filter(p => p.tipo_renta !== 'corto_plazo'), [propiedades])
   const elegibles = form.tipo === 'administracion' ? propiedades : rentables
@@ -101,6 +137,7 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
   const abrir = (c: ContratoRenta | 'nuevo') => {
     setForm(formDe(c === 'nuevo' ? undefined : c, hoy, filtroTipo === 'administracion' ? 'administracion' : 'arrendamiento'))
     docOriginal.current = c !== 'nuevo' && c.documento_url ? [c.documento_url] : []
+    propuesto.current = { nombre: '', identificacion: '', telefono: '', email: '' }
     docsVistos.current = new Set(docOriginal.current)
     setEditando(c)
   }
@@ -121,6 +158,10 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
     const propiedad_id = tipo === 'arrendamiento' && p?.tipo_renta === 'corto_plazo' ? '' : prev.propiedad_id
     return { ...prev, tipo, propiedad_id, documento_url: propiedad_id === prev.propiedad_id ? prev.documento_url : null }
   })
+  const elegirTipo = (tipo: TipoContratoRenta) => {
+    cambiarTipo(tipo)
+    if (tipo === 'administracion' && form.propiedad_id) proponerPropietario(form.propiedad_id)
+  }
 
   // Al elegir la propiedad se propone su tarifa base como renta, o su % de comisión como primer tramo.
   const elegirPropiedad = (id: string) => {
@@ -132,6 +173,7 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
       renta_mensual: prev.renta_mensual.trim() || txt(p?.tarifa_base),
       tramos: prev.tramos.map((t, i) => (i === 0 && !t.pct.trim() ? { ...t, pct: txt(p?.comision_pct) } : t)),
     }))
+    if (form.tipo === 'administracion' && id) proponerPropietario(id)
   }
   // El primer tramo empieza siempre con el contrato.
   const cambiarInicio = (fecha: string) => setForm(prev => ({
@@ -356,7 +398,7 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, c
                 {TIPOS_CONTRATO.map(t => (
                   <label key={t} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                     <input type="radio" name="rc-tipo" value={t} checked={form.tipo === t} disabled={editando !== 'nuevo'}
-                      onChange={() => cambiarTipo(t)} />
+                      onChange={() => elegirTipo(t)} />
                     {t === 'arrendamiento' ? 'Arrendamiento (renta mensual)' : 'Administración (comisión)'}
                   </label>
                 ))}

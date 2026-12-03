@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ArticuloInventarioRenta, ContratoRenta, PropiedadRenta, ReservaRenta, ReservaSTR, ReservaUnificada } from '../../../types'
 import {
-  cierreDeAdministracion, contratoActivo, diasEntre, tarifasDeFormulario, diasParaVencer, mensajeErrorRentas, noches, numeroONulo, ocupacionDePropiedad,
+  cierreDeAdministracion, contratoActivo, propietarioSugerido, diasEntre, tarifasDeFormulario, diasParaVencer, mensajeErrorRentas, noches, numeroONulo, ocupacionDePropiedad,
   fotosPorBorrar, mesesDeReservas, reservaCubre, reservaEnMes, reservasSolapadas, resumenCartera, resumenInventario, unificarReservas,
 } from '../logica'
 
@@ -274,5 +274,16 @@ describe('contratos de administración', () => {
       estado: 'vigente' as const, notas: null, created_at: '', updated_at: '' }
     expect(contratoActivo(base, HOY)).toBe(true)
     expect(contratoActivo({ ...base, tipo: 'administracion', comision_tarifas: [{ desde: '2026-01-01', pct: 10 }] }, HOY)).toBe(false)
+  })
+})
+
+describe('propietarioSugerido', () => {
+  it('campo por campo: propiedad, luego unidad, luego cliente; la identificación sale del cliente', () => {
+    expect(propietarioSugerido(
+      { propietario_nombre: ' ', propietario_telefono: '111', propietario_email: null },
+      { propietario_nombre: 'Unidad', propietario_telefono: '222', propietario_email: '' },
+      { nombre: 'Cliente', cui_dui: 'DPI', telefono: '333', email: 'c@x.test' },
+    )).toEqual({ nombre: 'Unidad', identificacion: 'DPI', telefono: '111', email: 'c@x.test' })
+    expect(propietarioSugerido(undefined, undefined)).toEqual({ nombre: '', identificacion: '', telefono: '', email: '' })
   })
 })
