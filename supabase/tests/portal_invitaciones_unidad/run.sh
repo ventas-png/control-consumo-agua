@@ -67,9 +67,26 @@ preparar() {   # $1 = base · $2 = migración a aplicar
   aplicar "$1" "$2"
 }
 
-echo "── 1/3 · fixture + migración ───────────────────────────────────────────"
+echo "── 1/3 · fixture + migración (dos veces: idempotente) ──────────────────"
 preparar pinv "$NUESTRA"
 echo "  OK    aplicada sobre el padrón de prueba"
+# Huella de lo que la migración crea: tabla, índices, policy, grants, cuerpo y
+# ACL de sus funciones, y las filas que deja. Re-aplicarla no debe fallar ni
+# moverla (un entorno que ya la tiene, p. ej. una preview branch, la vuelve a correr).
+HUELLA_SQL="SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
+    SELECT 'idx:' || indexdef FROM pg_indexes WHERE tablename = 'portal_invitaciones_unidad'
+    UNION ALL SELECT 'pol:' || policyname || ':' || coalesce(qual, '') FROM pg_policies WHERE tablename = 'portal_invitaciones_unidad'
+    UNION ALL SELECT 'acl:' || coalesce(relacl::text, '') FROM pg_class WHERE relname = 'portal_invitaciones_unidad'
+    UNION ALL SELECT 'fn:' || p.oid::regprocedure::text || ':' || md5(p.prosrc) || ':' || coalesce(p.proacl::text, '')
+      FROM pg_proc p WHERE p.proname LIKE '%invitacion%portal%'
+    UNION ALL SELECT 'fila:' || id || ':' || token || ':' || estado || ':' || expires_at FROM public.portal_invitaciones_unidad
+    UNION ALL SELECT 'token_portal:' || count(*) FROM public.unidades WHERE token_portal IS NOT NULL
+  ) t(x)"
+ANTES=$(psql -At -d pinv -c "$HUELLA_SQL")
+aplicar pinv "$NUESTRA" || { echo "❌ aplicarla por segunda vez falla: no es idempotente"; exit 1; }
+DESPUES=$(psql -At -d pinv -c "$HUELLA_SQL")
+[ "$ANTES" = "$DESPUES" ] || { echo "❌ aplicarla por segunda vez cambió el esquema o las filas"; exit 1; }
+echo "  OK    por segunda vez: sin error y la misma huella (idempotente)"
 
 echo "── 2/3 · invariantes ───────────────────────────────────────────────────"
 set +e

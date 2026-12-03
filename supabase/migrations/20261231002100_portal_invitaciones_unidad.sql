@@ -46,7 +46,11 @@
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── 1) Tabla ─────────────────────────────────────────────────────────────────
-CREATE TABLE public.portal_invitaciones_unidad (
+-- IDEMPOTENTE: re-aplicarla no cambia nada (IF NOT EXISTS en la tabla y los
+-- índices, DROP POLICY IF EXISTS, CREATE OR REPLACE en las funciones; la
+-- migración de token_portal no repite porque la columna ya quedó en NULL). Lo
+-- comprueba supabase/tests/portal_invitaciones_unidad/run.sh aplicándola dos veces.
+CREATE TABLE IF NOT EXISTS public.portal_invitaciones_unidad (
   id              uuid        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   company_id      uuid        NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   project_id      uuid        NOT NULL REFERENCES public.projects(id)  ON DELETE CASCADE,
@@ -67,10 +71,10 @@ CREATE TABLE public.portal_invitaciones_unidad (
 COMMENT ON TABLE public.portal_invitaciones_unidad IS
   'Enlaces de un solo uso (/portal/<token>) con los que el propietario de una unidad actualiza sus datos y crea su cuenta del portal. Escrituras sólo vía generar_/reclamar_invitacion_portal_unidad.';
 
-CREATE INDEX idx_portal_invitaciones_unidad_unidad
+CREATE INDEX IF NOT EXISTS idx_portal_invitaciones_unidad_unidad
   ON public.portal_invitaciones_unidad (unidad_id, created_at DESC);
 -- Una sola invitación PENDIENTE por unidad: emitir otra revoca la anterior.
-CREATE UNIQUE INDEX uq_portal_invitaciones_unidad_pendiente
+CREATE UNIQUE INDEX IF NOT EXISTS uq_portal_invitaciones_unidad_pendiente
   ON public.portal_invitaciones_unidad (unidad_id) WHERE estado = 'pendiente';
 
 ALTER TABLE public.portal_invitaciones_unidad ENABLE ROW LEVEL SECURITY;
