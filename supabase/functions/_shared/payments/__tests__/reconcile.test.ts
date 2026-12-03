@@ -81,6 +81,26 @@ describe('residentePuedePagarCuota', () => {
     expect(residentePuedePagarCuota('arrendatario', 'arrendatario')).toBe(true)
   })
 
+  it('familiar o inquilino sin «cuenta» en su selección NO paga (20261231002000)', () => {
+    expect(residentePuedePagarCuota(null, 'familiar', ['tickets'])).toBe(false)
+    expect(residentePuedePagarCuota(null, 'arrendatario', [])).toBe(false)
+    expect(residentePuedePagarCuota('arrendatario', 'arrendatario', ['visitantes'])).toBe(false)
+  })
+
+  it('con «cuenta», o sin selección (NULL), como siempre', () => {
+    expect(residentePuedePagarCuota(null, 'familiar', ['cuenta'])).toBe(true)
+    expect(residentePuedePagarCuota('arrendatario', 'arrendatario', ['cuenta', 'visitantes'])).toBe(true)
+    expect(residentePuedePagarCuota(null, 'familiar', null)).toBe(true)
+    expect(residentePuedePagarCuota(null, 'familiar', undefined)).toBe(true)
+    // La selección no cambia la regla «ocultar del otro».
+    expect(residentePuedePagarCuota('propietario', 'arrendatario', ['cuenta'])).toBe(false)
+  })
+
+  it('al propietario la selección no le aplica', () => {
+    expect(residentePuedePagarCuota(null, 'propietario', [])).toBe(true)
+    expect(residentePuedePagarCuota('propietario', 'propietario', ['tickets'])).toBe(true)
+  })
+
   it('cuota diferenciada → el otro rol NO puede (regla "ocultar del otro")', () => {
     // Dueño no paga la del inquilino y viceversa.
     expect(residentePuedePagarCuota('arrendatario', 'propietario')).toBe(false)

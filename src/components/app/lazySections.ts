@@ -26,6 +26,8 @@ export const LegalPage = lazy(() => import('../legal/LegalPage'))
 // La inmensa mayoria son admins/staff que nunca tocan estos componentes.
 export const CustomerPortal = lazy(() => import('../portal/CustomerPortal').then(m => ({ default: m.CustomerPortal })))
 export const CondominiosClientPortal = lazy(() => import('../portal/CondominiosClientPortal').then(m => ({ default: m.CondominiosClientPortal })))
+// Estado mensual STR del propietario (20261231001900): sólo si alguna unidad suya está en renta corta.
+export const StrClientPortal = lazy(() => import('../portal/StrClientPortal').then(m => ({ default: m.StrClientPortal })))
 
 // agua:A8 — secciones navegables vía sidebar usan lazyWithPreload para poder
 // prefetch del chunk al hacer hover/focus sobre su item (ver SECTION_PRELOADERS).

@@ -37,7 +37,7 @@ módulos activos del proyecto.
 - **Portal del residente:** `portal_mis_unidades` cruza el servicio de la empresa con el módulo del proyecto de cada
   unidad. El residente de un proyecto de sólo Agua entra al portal de Agua, no al de Condominios.
   - La sesión guarda cada servicio como `true` **o `false`** (`serviciosDelResidente`, `src/lib/portalServicios.ts`) y
-    `App` elige el portal con `portalDelCliente`. Antes un servicio que ninguna unidad tenía quedaba `undefined`, y
+    `App` elige el portal con `modulosDelCliente` (antes `portalDelCliente`; desde 20261231001900 suma el módulo STR). Antes un servicio que ninguna unidad tenía quedaba `undefined`, y
     `servicio_agua !== false` lo leía como «tiene Agua»: el residente de un condominio sin Agua (o de una empresa que no
     la contrata) seguía viendo el botón **Agua**. Si la lectura falla, el respaldo sigue siendo el portal de Agua.
   - Con unidades en varios proyectos, cada portal muestra sólo las suyas: el de Condominios descarta las unidades con

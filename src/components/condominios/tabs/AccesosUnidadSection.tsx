@@ -5,8 +5,15 @@ import {
   fetchAccesosDeUnidad,
   registrarFamiliar,
   quitarFamiliar,
+  actualizarAccesos,
   type AccesoDeUnidad,
 } from '../../../domain/portal/inquilinos'
+import {
+  accesosEfectivos, accesosOfrecibles, accesosPorDefecto, mensajeErrorAccesos,
+  type PortalAcceso,
+} from '../../../lib/portalAccesos'
+import { tabsForRol, type PortalTab } from '../../../lib/portalTabs'
+import { AccesosChecklist, AccesosChips, EditarAccesosModal } from './AccesosSelector'
 
 /**
  * "Accesos de mi unidad" — el PROPIETARIO gestiona los accesos familiares
@@ -14,7 +21,13 @@ import {
  * sin renta activa da hasta 3 accesos a SU familia; con arrendatario activo la
  * familia propia se inhabilita y los hasta 3 accesos son del NÚCLEO del
  * inquilino. El servidor decide el núcleo y aplica el límite; aquí solo se
- * refleja. El inquilino titular se gestiona desde el tab Rentas.
+ * refleja. El inquilino titular se da de alta y de baja desde el tab Rentas.
+ *
+ * Qué ve cada persona (20261231001900): al dar acceso el propietario marca las
+ * secciones del portal que esa persona verá, entre las que él mismo ve en la
+ * unidad; después lo cambia con «Accesos». El estado mensual STR sólo se le
+ * puede dar a su familia (nunca al inquilino ni a la familia del inquilino), y
+ * la familia del inquilino no ve más que el inquilino. El servidor lo exige.
  */
 
 const MAX_POR_NUCLEO = 3
@@ -31,11 +44,20 @@ const blankFamiliar = (): FamiliarForm => ({
   nombre: '', email: '', cuiDui: '', fechaNacimiento: '', telefono: '',
 })
 
-export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
+export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = false }: {
+  unidadId: string
+  /** Pestañas que el propietario ve en esta unidad: lo que puede dar. */
+  tabsDelPropietario?: readonly PortalTab[]
+  /** La unidad tiene estado mensual STR (y él puede verlo). */
+  tieneStr?: boolean
+}) {
   const [accesos, setAccesos] = useState<AccesoDeUnidad[]>([])
   const [showForm, setShowForm] = useState(false)
   const [form, setForm]         = useState<FamiliarForm>(blankFamiliar())
+  const [seleccion, setSeleccion] = useState<PortalAcceso[]>([])
   const [saving, setSaving]     = useState(false)
+  const [editando, setEditando] = useState<AccesoDeUnidad | null>(null)
+  const tabs = tabsDelPropietario ?? tabsForRol('propietario')
 
   const cargar = useCallback(async () => {
     if (!unidadId) { setAccesos([]); return }
@@ -57,6 +79,39 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
   )
   const cupoLleno = familiaresNucleo.length >= MAX_POR_NUCLEO
 
+  const topeInquilino = inquilino ? accesosEfectivos('arrendatario', inquilino.accesos) : null
+  const esFamiliaDelInquilino = (a: AccesoDeUnidad) =>
+    a.tipo === 'familiar' && enRenta && a.nucleo_cliente_id === inquilino?.cliente_id
+  // Lo que se le puede dar a una persona de la unidad.
+  const ofreciblesPara = (a: AccesoDeUnidad | null): PortalAcceso[] => {
+    const para = a?.tipo === 'arrendatario' ? 'inquilino'
+      : (a ? esFamiliaDelInquilino(a) : enRenta) ? 'familia_inquilino'
+      : 'familia'
+    return accesosOfrecibles({ para, tabsDelPropietario: tabs, tieneStr, topeInquilino })
+  }
+  const ofreciblesNuevo = ofreciblesPara(null)
+
+  function abrirForm() {
+    setForm(blankFamiliar())
+    setSeleccion(accesosPorDefecto(ofreciblesNuevo))
+    setShowForm(true)
+  }
+
+  async function guardarAccesos(a: AccesoDeUnidad, nuevos: PortalAcceso[]): Promise<boolean> {
+    const { familiaresAjustados, error } = await actualizarAccesos(unidadId, a.cliente_id, nuevos)
+    if (error) { notify({ variant: 'error', title: 'No se pudieron guardar los accesos', text: mensajeErrorAccesos(error) }); return false }
+    notify({
+      variant: 'success',
+      title: 'Accesos actualizados',
+      text: familiaresAjustados > 0
+        ? `También se ajustó lo que ve${familiaresAjustados === 1 ? '' : 'n'} ${familiaresAjustados} familiar${familiaresAjustados === 1 ? '' : 'es'} del inquilino.`
+        : `${a.cliente_nombre} verá los cambios la próxima vez que abra el portal.`,
+      duration: 3000,
+    })
+    cargar()
+    return true
+  }
+
   async function guardar() {
     if (!form.nombre.trim()) { notify({ variant: 'error', title: 'Error', text: 'El nombre es requerido.' }); return }
     if (!form.email.trim()) { notify({ variant: 'error', title: 'Error', text: 'El email es requerido.' }); return }
@@ -70,14 +125,15 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
       cuiDui: form.cuiDui.trim(),
       fechaNacimiento: form.fechaNacimiento,
       telefono: form.telefono,
+      accesos: seleccion,
     })
     setSaving(false)
-    if (error) { notify({ variant: 'error', title: 'No se pudo dar acceso', text: error }); return }
+    if (error) { notify({ variant: 'error', title: 'No se pudo dar acceso', text: mensajeErrorAccesos(error) }); return }
     setShowForm(false); setForm(blankFamiliar())
     notify({
       variant: 'success',
       title: 'Acceso otorgado',
-      text: 'Ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad.',
+      text: 'Ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad, con las secciones que marcaste.',
       duration: 5000,
     })
     cargar()
@@ -121,7 +177,7 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
           </div>
         </div>
         <button
-          onClick={() => { setForm(blankFamiliar()); setShowForm(true) }}
+          onClick={abrirForm}
           disabled={cupoLleno}
           title={cupoLleno ? `Límite de ${MAX_POR_NUCLEO} accesos alcanzado` : undefined}
           style={{
@@ -155,15 +211,26 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
               <div style={{ fontSize: '12px', color: 'var(--at-ink-2)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                 {a.cliente_email && <>✉️ {a.cliente_email}</>}{a.cliente_email && a.cliente_telefono && '  ·  '}{a.cliente_telefono && <>📞 {a.cliente_telefono}</>}
               </div>
+              {(a.tipo === 'familiar' || a.tipo === 'arrendatario') && (
+                <AccesosChips efectivos={accesosEfectivos(a.tipo, a.accesos)} porDefecto={a.accesos === null} />
+              )}
             </div>
-            {a.tipo === 'familiar' ? (
-              <button
-                onClick={() => quitar(a)}
-                style={{ padding: '7px 14px', background: 'var(--at-danger-tint)', color: 'var(--at-danger)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
-              >Quitar acceso</button>
-            ) : (
-              <span style={{ fontSize: '11.5px', color: 'var(--at-ink-3)', flexShrink: 0 }}>Se gestiona en Rentas</span>
-            )}
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+              {(a.tipo === 'familiar' || a.tipo === 'arrendatario') && (
+                <button
+                  onClick={() => setEditando(a)}
+                  style={{ padding: '7px 14px', background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                >🔑 Accesos</button>
+              )}
+              {a.tipo === 'familiar' ? (
+                <button
+                  onClick={() => quitar(a)}
+                  style={{ padding: '7px 14px', background: 'var(--at-danger-tint)', color: 'var(--at-danger)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                >Quitar acceso</button>
+              ) : (
+                <span style={{ fontSize: '11.5px', color: 'var(--at-ink-3)' }}>Alta y baja en Rentas</span>
+              )}
+            </div>
           </div>
         )
       })}
@@ -203,6 +270,19 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
                 <input style={fieldStyle} value={form.telefono} onChange={e => setForm(p => ({ ...p, telefono: e.target.value }))} placeholder="+502 0000-0000" />
               </div>
             </div>
+            <div style={{ marginBottom: '16px' }}>
+              <AccesosChecklist
+                opciones={ofreciblesNuevo}
+                value={seleccion}
+                onChange={setSeleccion}
+                ayuda={tieneStr && !enRenta ? { str: 'Ocupación, ingresos y lo que se te acredita cada mes.' } : undefined}
+              />
+              {enRenta && (
+                <div style={{ fontSize: '11.5px', color: 'var(--at-ink-3)', marginTop: '6px' }}>
+                  La familia del inquilino sólo puede ver lo que ve el inquilino.
+                </div>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button onClick={() => setShowForm(false)} style={{ padding: '9px 20px', background: 'var(--at-chip)', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: 'var(--at-ink-2)' }}>Cancelar</button>
               <button onClick={guardar} disabled={saving} style={{ padding: '9px 22px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '8px', cursor: saving ? 'not-allowed' : 'pointer', fontWeight: 600, fontSize: '13px', opacity: saving ? 0.7 : 1 }}>
@@ -212,6 +292,21 @@ export function AccesosUnidadSection({ unidadId }: { unidadId: string }) {
           </div>
         </div>
         </ModalPortal>
+      )}
+
+      {editando && (
+        <EditarAccesosModal
+          nombre={editando.cliente_nombre}
+          opciones={ofreciblesPara(editando)}
+          actuales={accesosEfectivos(editando.tipo, editando.accesos)}
+          nota={editando.tipo === 'arrendatario'
+            ? 'Lo que le quites al inquilino también se le quita a su familia. El estado mensual STR no se da al inquilino.'
+            : esFamiliaDelInquilino(editando)
+              ? 'Es familia de tu inquilino: sólo puede ver lo que ve el inquilino.'
+              : undefined}
+          onCancel={() => setEditando(null)}
+          onGuardar={nuevos => guardarAccesos(editando, nuevos)}
+        />
       )}
     </div>
   )

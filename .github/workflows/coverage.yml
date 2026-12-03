@@ -1245,6 +1245,20 @@ jobs:
           PGPORT_TEST: 55788
         run: supabase/tests/rentas_contratos_admin/run.sh
 
+      # 20261231001900: el propietario elige qué ve en el portal cada familiar y su
+      # inquilino (unidad_residentes.accesos), y ve el estado mensual STR de su
+      # unidad (portal_str_estado_mes). Ejercido como cada persona: propietaria,
+      # familia con y sin «str», inquilino y su familia, otro propietario, un
+      # cliente sin unidades, el personal y anon. El inquilino nunca recibe «str»;
+      # la familia del inquilino no ve más que él y se recorta con él; el estado
+      # sale sin contacto del huésped y sólo con los gastos del propietario; con
+      # Rentas apagado deja de contar. CONTROL NEGATIVO: diez mutantes.
+      - name: Portal · accesos por persona y estado STR del propietario
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55801
+        run: supabase/tests/portal_accesos_str/run.sh
+
       # 20261127000000: módulos por PROYECTO. Cada proyecto elige en cuáles de los
       # módulos contratados por su empresa opera (projects.modulo_*, encendidos por
       # defecto). Ejercido como cada persona: la dueña y la plataforma mueven los
@@ -1434,6 +1448,18 @@ jobs:
         run: node supabase/tests/rls_acciones/run.mjs recursos_humanos
       - name: Acciones por permiso — casos especiales
         run: node supabase/tests/rls_acciones/run.mjs especiales
+
+      # 20261231002000: lo que el propietario quitó a un familiar o a su
+      # inquilino (unidad_residentes.accesos) también lo niega la base. Sobre la
+      # cadena completa y la fábrica de filas de rls_acciones: el hueco antes
+      # (la familia «sólo Mi unidad» lee, escribe y llama a todo), ocho personas
+      # × 36 objetos después (filas de veinte tablas, altas, edición y ocho RPC),
+      # ninguna política existente cambia, idempotente, la reversión vuelve a la
+      # huella de antes, y 28 mutantes (cada política sin crear, cada RPC con la
+      # membresía vieja). Como replay_acl_helpers, reconstruir.mjs localiza el
+      # binario y elige su propio puerto.
+      - name: Accesos por persona del portal — en la RLS y en las RPC
+        run: node supabase/tests/portal_accesos_rls/run.mjs
 
       # 20261104000650: el candado de plan (asambleas_digitales) de
       # puntos_asamblea y votos_asamblea buscaba la empresa en asambleas_digital

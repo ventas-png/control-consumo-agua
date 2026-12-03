@@ -6,7 +6,8 @@ import { BrandLogo } from '../shared/BrandLogo'
 import { PresenceIndicator } from '../shared/PresenceIndicator'
 import { useSession } from '../shared/SessionContext'
 import { usePresence } from '../../hooks/usePresence'
-import { CondominiosClientPortal, CustomerPortal } from './lazySections'
+import { CondominiosClientPortal, CustomerPortal, StrClientPortal } from './lazySections'
+import type { ModuloPortal } from '../../lib/portalServicios'
 
 // Splash compartido entre el initial-load y los Suspense fallbacks de las
 // pantallas de auth lazy. Mismo visual que cuando `loading=true` del useAuth.
@@ -56,46 +57,56 @@ export function PresenceBar({ activeSection }: { activeSection: AppSection }) {
   )
 }
 
-// Shown when a client has both servicio_agua and servicio_condominios active
-export function DualServicePortal({ currentUser, onLogout }: { currentUser: UserSession; onLogout: () => void }) {
-  const [activeService, setActiveService] = useState<'condominios' | 'agua'>('condominios')
+// Selector superior del portal del residente cuando tiene más de un módulo:
+// Condominios, Agua y —si alguna unidad suya está en renta de corto plazo y él
+// puede ver su estado— STR (ver lib/portalServicios.modulosDelCliente).
+const MODULO_BOTON: Record<ModuloPortal, { label: string; fondo: string }> = {
+  condominios: { label: '🏢 Condominios', fondo: 'linear-gradient(135deg, var(--at-accent), var(--at-accent))' },
+  agua:        { label: '💧 Agua',        fondo: 'linear-gradient(135deg, var(--at-cta), var(--at-cta-2))' },
+  str:         { label: '🏨 STR',         fondo: 'linear-gradient(135deg, var(--at-cta), var(--at-cta-hover))' },
+}
+
+export function DualServicePortal({ currentUser, onLogout, modulos = ['condominios', 'agua'] }: {
+  currentUser: UserSession
+  onLogout: () => void
+  modulos?: readonly ModuloPortal[]
+}) {
+  const [activeService, setActiveService] = useState<ModuloPortal>(modulos[0] ?? 'condominios')
+  const activo = modulos.includes(activeService) ? activeService : modulos[0] ?? 'condominios'
   return (
     <div>
       {/* portal-service-switch: la clase la usa index.css para reservar el
-          safe-area superior de iOS — ver el bloque ≤767px. Sin eso los dos
+          safe-area superior de iOS — ver el bloque ≤767px. Sin eso los
           chips quedan debajo del reloj y la batería, y no se pueden tocar. */}
-      <div className="portal-service-switch" style={{
+      <div className="portal-service-switch" role="tablist" aria-label="Servicios del portal" style={{
         position: 'sticky', top: 0, zIndex: 200,
         background: 'var(--at-surface)',
         borderBottom: '2px solid var(--at-line)',
-        display: 'flex', justifyContent: 'center', gap: '6px',
+        display: 'flex', justifyContent: 'center', gap: '6px', flexWrap: 'wrap',
         padding: '8px 16px',
         boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
       }}>
-        <button
-          onClick={() => setActiveService('condominios')}
-          style={{
-            padding: '7px 22px', borderRadius: '20px', border: 'none',
-            background: activeService === 'condominios' ? 'linear-gradient(135deg, var(--at-accent), var(--at-accent))' : 'var(--at-chip)',
-            color: activeService === 'condominios' ? 'white' : 'var(--at-ink-3)',
-            fontWeight: 600, fontSize: '13px', cursor: 'pointer',
-            transition: 'all 0.18s',
-          }}
-        >🏢 Condominios</button>
-        <button
-          onClick={() => setActiveService('agua')}
-          style={{
-            padding: '7px 22px', borderRadius: '20px', border: 'none',
-            background: activeService === 'agua' ? 'linear-gradient(135deg, var(--at-cta), var(--at-cta-2))' : 'var(--at-chip)',
-            color: activeService === 'agua' ? 'white' : 'var(--at-ink-3)',
-            fontWeight: 600, fontSize: '13px', cursor: 'pointer',
-            transition: 'all 0.18s',
-          }}
-        >💧 Agua</button>
+        {modulos.map(m => (
+          <button
+            key={m}
+            role="tab"
+            aria-selected={activo === m}
+            onClick={() => setActiveService(m)}
+            style={{
+              padding: '7px 22px', borderRadius: '20px', border: 'none',
+              background: activo === m ? MODULO_BOTON[m].fondo : 'var(--at-chip)',
+              color: activo === m ? 'white' : 'var(--at-ink-3)',
+              fontWeight: 600, fontSize: '13px', cursor: 'pointer',
+              transition: 'all 0.18s',
+            }}
+          >{MODULO_BOTON[m].label}</button>
+        ))}
       </div>
-      {activeService === 'condominios'
+      {activo === 'condominios'
         ? <CondominiosClientPortal currentUser={currentUser} onLogout={onLogout} />
-        : <CustomerPortal currentUser={currentUser} onLogout={onLogout} />
+        : activo === 'str'
+          ? <StrClientPortal currentUser={currentUser} onLogout={onLogout} />
+          : <CustomerPortal currentUser={currentUser} onLogout={onLogout} />
       }
     </div>
   )
