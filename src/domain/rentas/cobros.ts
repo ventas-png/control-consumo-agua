@@ -6,7 +6,7 @@ import type {
   ConceptoRenta, ContratoRenta, EstadoNotaCobro, LiquidacionRenta, LineaNotaCobro, PropiedadRenta, ReservaUnificada,
   TipoLineaNota,
 } from '../../types'
-import { etiquetaComisionPct, resumenMes } from './finanzas'
+import { claveReserva, etiquetaComisionPct, resumenMes } from './finanzas'
 
 export const TIPOS_LINEA: readonly TipoLineaNota[] = ['comision', 'limpieza', 'limpieza_extra', 'servicio']
 export const TIPO_LINEA_LABEL: Record<TipoLineaNota, string> = {
@@ -52,11 +52,36 @@ export interface DatosPropuesta {
   moneda: string
 }
 
+/** Concepto del desglose que es la limpieza: el de código `tarifa_limpieza` o, si la empresa lo renombró, el que diga «limpieza». */
+const esConceptoLimpieza = (c: ConceptoRenta) => c.codigo === 'tarifa_limpieza' || /limpieza/i.test(c.nombre)
+
+/**
+ * La tarifa de limpieza que se cobró en la reserva, según su desglose: primero
+ * la del bloque del anfitrión (lo que efectivamente recibió), si no la que pagó
+ * el huésped. null si la reserva no tiene desglose, no lleva limpieza o está en
+ * otra moneda que la nota.
+ */
+export function limpiezaCobrada(
+  reserva: Pick<ReservaUnificada, 'id' | 'origen'>, conceptos: readonly ConceptoRenta[],
+  liquidaciones: Map<string, LiquidacionRenta>, moneda: string,
+): number | null {
+  const liq = liquidaciones.get(claveReserva(reserva))
+  if (!liq || liq.moneda !== moneda) return null
+  for (const bloque of ['anfitrion', 'huesped'] as const) {
+    const monto = conceptos
+      .filter(c => c.bloque === bloque && esConceptoLimpieza(c))
+      .reduce((t, c) => t + (liq.importes[c.id] ?? 0), 0)
+    if (monto > 0) return r2(monto)
+  }
+  return null
+}
+
 /**
  * Lo que se propone cobrar el mes: la comisión (la misma que calcula Finanzas
  * con el contrato de administración vigente en cada fecha, o el % de la
  * propiedad) y una limpieza por cada salida de huésped del mes al precio de
- * limpieza de la propiedad. Las canceladas no dejan limpieza. El operario
+ * la tarifa de limpieza cobrada en esa reserva (su desglose) o, si no la
+ * tiene, al precio de limpieza de la propiedad. Las canceladas no dejan limpieza. El operario
  * puede quitar, cambiar y agregar líneas antes de emitir.
  */
 export function propuestaNota({ propiedad, mes, reservas, contratos, conceptos, liquidaciones, moneda }: DatosPropuesta): LineaNotaCobro[] {
@@ -67,12 +92,12 @@ export function propuestaNota({ propiedad, mes, reservas, contratos, conceptos, 
       `${TIPO_LINEA_LABEL.comision}${etiquetaComisionPct(r.comisionPct)} sobre ${moneda} ${r.baseComision.toFixed(2)}`,
       1, r.comision))
   }
-  const precio = propiedad.tarifa_limpieza ?? 0
   const salidas = reservas
     .filter(x => x.propiedad_id === propiedad.id && x.estado !== 'cancelada' && x.fecha_salida.slice(0, 7) === mes)
     .sort((a, b) => a.fecha_salida.localeCompare(b.fecha_salida))
   for (const x of salidas) {
     const quien = [x.huesped_nombre, x.codigo_confirmacion].filter(Boolean).join(' · ')
+    const precio = limpiezaCobrada(x, conceptos, liquidaciones, moneda) ?? propiedad.tarifa_limpieza ?? 0
     lineas.push(lineaNota('limpieza', `${TIPO_LINEA_LABEL.limpieza}${quien ? ` · ${quien}` : ''}`, 1, precio, x.fecha_salida))
   }
   return lineas

@@ -66,6 +66,10 @@ export default function ComisionesTab({ propiedades, proyectos, reservas, contra
     contratos: contratos.filter(c => c.propiedad_id === propiedad.id),
   }) : [], [propiedad, mes, moneda, conceptos, liquidaciones, reservas, contratos])
 
+  const propuestaClave = JSON.stringify(propuesta)
+  // Limpiezas de salida sin tarifa cobrada en su desglose ni precio de la propiedad.
+  const limpiezasSinPrecio = propuesta.some(l => l.tipo === 'limpieza' && l.precio === 0)
+
   // Al cambiar de propiedad, mes o moneda (o al guardarse la nota) se recarga el formulario.
   useEffect(() => {
     if (nota) {
@@ -76,8 +80,8 @@ export default function ComisionesTab({ propiedades, proyectos, reservas, contra
       setFilas(propuesta.map(lineaAForm))
       setNotasTexto('')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- se recarga por identidad de nota y llave, no por cada cambio de la propuesta.
-  }, [nota?.id, nota?.updated_at, propiedadId, mes, moneda])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- se recarga por identidad de nota y llave; sin nota, también si la propuesta cambia de verdad (p. ej. al llegar los desgloses).
+  }, [nota?.id, nota?.updated_at, propiedadId, mes, moneda, nota ? '' : propuestaClave])
 
   const validas = lineasDeFormulario(filas)
   const total = 'lineas' in validas ? totalNota(validas.lineas) : null
@@ -240,9 +244,10 @@ export default function ComisionesTab({ propiedades, proyectos, reservas, contra
             <StatusBadge tone={TONO_NOTA[nota?.estado ?? 'borrador']}>{nota ? ESTADO_NOTA_LABEL[nota.estado] : 'Sin guardar'}</StatusBadge>
           </div>
 
-          {!nota && propiedad.tarifa_limpieza == null && (
+          {!nota && limpiezasSinPrecio && (
             <p role="status" style={{ ...tenue, margin: '0 0 0.75rem' }}>
-              Esta propiedad no tiene precio de limpieza: defínelo en Propiedades para que las limpiezas de salida se propongan con su precio.
+              Las limpiezas se sugieren con la tarifa de limpieza cobrada en cada reserva (su desglose en Reservas). Las que no la tienen van en 0:
+              regístrala en el desglose o define un precio de limpieza en Propiedades.
             </p>
           )}
 
