@@ -1257,6 +1257,18 @@ jobs:
           PGPORT_TEST: 55802
         run: supabase/tests/rentas_notas_cobro/run.sh
 
+      # 20261231002400: CARGOS DE UNA RESERVA (adicionales por cobrar y reclamos
+      # por daños o faltantes). La reserva es de la propiedad (rentas_reservas o
+      # reservas_str de su unidad), categoría según el tipo, cobrado exige fecha y
+      # monto, lo cobrado no se borra; RLS: Reservas registra, Finanzas también ve
+      # y marca cobrado; reconocido ≤ reclamado y con justificación si es menos.
+      # CONTROL NEGATIVO: diez mutantes.
+      - name: Rentas — cargos de una reserva (adicionales y reclamos)
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55803
+        run: supabase/tests/rentas_cargos_reserva/run.sh
+
       # 20261231001900: el propietario elige qué ve en el portal cada familiar y su
       # inquilino (unidad_residentes.accesos), y ve el estado mensual STR de su
       # unidad (portal_str_estado_mes). Ejercido como cada persona: propietaria,

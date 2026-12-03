@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import type {
-  ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
+  CargoReservaRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
 } from '../../../types'
 import {
   BLOQUE_TOTAL_LABEL, MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, calendarioMes, claveReserva, conceptosDeBloque, esMes, etiquetaComisionPct, mesDesplazado,
   monedaDeReserva, nombreMes, resumenCarteraMes, resumenMes, tendenciaMeses, tieneDesglose, totalesDesglose,
 } from '../../../domain/rentas/finanzas'
+import { claveReservaDeCargo } from '../../../domain/rentas/cargos'
 import { TIPO_RENTA_ICONO } from '../../../domain/rentas/logica'
 import { formatCurrency } from '../../../lib/format'
 import { notify } from '../../shared/Dialog'
@@ -30,6 +31,8 @@ interface Props {
   conceptos: ConceptoRenta[]
   liquidaciones: Map<string, LiquidacionRenta>
   gastos: GastoRenta[]
+  /** Adicionales y reclamos: lo cobrado entra al mes de su cobro. */
+  cargos?: CargoReservaRenta[]
   proyectos: Proyecto[]
   companyId: string
   hoy: string
@@ -48,7 +51,7 @@ const tarjeta = { border: '1px solid var(--at-line)', borderRadius: '10px', padd
  * cada reserva, ocupación, ingresos— más gastos y el estado del propietario.
  */
 export default function FinanzasTab({
-  propiedades, reservas, contratos, conceptos, liquidaciones, gastos, proyectos, companyId, hoy,
+  propiedades, reservas, contratos, conceptos, liquidaciones, gastos, cargos = [], proyectos, companyId, hoy,
   permisos, permisosReservas, cargando,
 }: Props) {
   const [mes, setMes] = useState(hoy.slice(0, 7))
@@ -66,34 +69,38 @@ export default function FinanzasTab({
   const $ = (n: number) => formatCurrency(n, moneda)
 
   const cartera = useMemo(
-    () => resumenCarteraMes(propiedades, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda),
-    [propiedades, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda])
+    () => resumenCarteraMes(propiedades, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda, cargos),
+    [propiedades, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda, cargos])
   /** Monedas que aparecen en los datos (para ofrecerlas en el selector). */
   const monedasUsadas = useMemo(() => [...new Set([
     ...[...liquidaciones.values()].map(l => l.moneda), ...gastos.map(g => g.moneda), ...contratos.map(c => c.moneda),
-  ].filter((m): m is string => !!m))], [liquidaciones, gastos, contratos])
+    ...cargos.map(c => c.moneda),
+  ].filter((m): m is string => !!m))], [liquidaciones, gastos, contratos, cargos])
 
   const detalle = useMemo(() => {
     if (!propiedad) return null
     const suyas = reservas.filter(r => r.propiedad_id === propiedad.id)
     const gastosMes = gastos.filter(g => g.propiedad_id === propiedad.id && g.fecha.slice(0, 7) === mes)
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    const susCargos = cargos.filter(c => c.propiedad_id === propiedad.id)
     return {
       reservas: suyas, gastosMes,
+      cargosMes: susCargos.filter(c => c.estado === 'cobrado' && c.cobrado_en?.slice(0, 7) === mes && c.moneda === moneda),
       dias: calendarioMes(mes, suyas),
       resumen: resumenMes({
         propiedad, mes, reservas: suyas, conceptos, liquidaciones, moneda,
         contratos: contratos.filter(c => c.propiedad_id === propiedad.id),
         gastos: gastos.filter(g => g.propiedad_id === propiedad.id),
+        cargos: susCargos,
       }),
     }
-  }, [propiedad, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda])
+  }, [propiedad, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda, cargos])
 
   const tendencia = useMemo(
     () => (vista === 'tendencia'
-      ? tendenciaMeses(propiedad ? [propiedad] : propiedades, mes, rango, reservas, contratos, gastos, conceptos, liquidaciones, moneda)
+      ? tendenciaMeses(propiedad ? [propiedad] : propiedades, mes, rango, reservas, contratos, gastos, conceptos, liquidaciones, moneda, cargos)
       : []),
-    [vista, propiedad, propiedades, mes, rango, reservas, contratos, gastos, conceptos, liquidaciones, moneda])
+    [vista, propiedad, propiedades, mes, rango, reservas, contratos, gastos, conceptos, liquidaciones, moneda, cargos])
 
   const delHuesped = useMemo(() => conceptosDeBloque(conceptos, 'huesped'), [conceptos])
   const delAnfitrion = useMemo(() => conceptosDeBloque(conceptos, 'anfitrion'), [conceptos])
@@ -107,6 +114,9 @@ export default function FinanzasTab({
         propiedad, resumen: detalle.resumen, liquidaciones, conceptos, moneda,
         proyecto: propiedad.project_id ? nombreProyecto.get(propiedad.project_id) ?? 'Condominio' : null,
         gastos: detalle.gastosMes.filter(g => (g.moneda ?? MONEDA_DEFECTO) === moneda),
+        cargos: detalle.cargosMes.map(cargo => ({
+          cargo, reserva: detalle.reservas.find(r => `${r.origen}:${r.id}` === claveReservaDeCargo(cargo)) ?? null,
+        })),
         reservas: detalle.reservas.filter(r => r.estado !== 'cancelada' && r.fecha_entrada.slice(0, 7) === mes && monedaDeReserva(r, liquidaciones) === moneda)
           .sort((a, b) => a.fecha_entrada.localeCompare(b.fecha_entrada)),
       })
@@ -253,6 +263,10 @@ export default function FinanzasTab({
                 {detalle.resumen.ingresoCancelaciones > 0 && <>
                   <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye ingresos por cancelación</dt>
                   <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.ingresoCancelaciones)}</dd>
+                </>}
+                {detalle.resumen.adicionalesCobrados + detalle.resumen.reclamosCobrados > 0 && <>
+                  <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye adicionales y reclamos cobrados</dt>
+                  <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.adicionalesCobrados + detalle.resumen.reclamosCobrados)}</dd>
                 </>}
                 <dt>− Comisión de administración{etiquetaComisionPct(detalle.resumen.comisionPct)}</dt>
                 <dd style={{ margin: 0, ...num }}>{$(detalle.resumen.comision)}</dd>

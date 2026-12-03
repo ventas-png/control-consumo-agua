@@ -372,6 +372,8 @@ export const APP_ROUTES: AppRouteDef[] = [
   { path: '/rentas/finanzas', sectionName: 'rentas', module: 'rentas_finanzas', render: () => <RentasSection tab="finanzas" /> },
   // Comisiones y servicios (notas de cobro al propietario): con los permisos de Finanzas.
   { path: '/rentas/comisiones', sectionName: 'rentas', module: 'rentas_finanzas', render: () => <RentasSection tab="comisiones" /> },
+  // Adicionales y reclamos de las reservas: con los permisos de Reservas.
+  { path: '/rentas/cargos', sectionName: 'rentas', module: 'rentas_reservas', render: () => <RentasSection tab="cargos" /> },
   // cond:A1 sub-rutas: `/condominios/panel` es el selector de proyecto
   // (CondominiosDashboard). Cualquier otro segmento se interpreta como un tab
   // del registry; tabs desconocidos caen a 'panel'. `/condominios` (sin

@@ -19560,6 +19560,110 @@ export type Database = {
           },
         ]
       }
+      rentas_cargos_reserva: {
+        Row: {
+          categoria: string
+          cobrado_en: string | null
+          comisionable: boolean
+          company_id: string
+          creado_por: string | null
+          created_at: string
+          descripcion: string
+          estado: string
+          fecha: string
+          id: string
+          justificacion: string | null
+          moneda: string
+          monto: number
+          monto_cobrado: number | null
+          monto_reconocido: number | null
+          notas: string | null
+          propiedad_id: string
+          referencia: string | null
+          reserva_id: string | null
+          reserva_str_id: string | null
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          categoria?: string
+          cobrado_en?: string | null
+          comisionable?: boolean
+          company_id: string
+          creado_por?: string | null
+          created_at?: string
+          descripcion: string
+          estado?: string
+          fecha: string
+          id?: string
+          justificacion?: string | null
+          moneda?: string
+          monto: number
+          monto_cobrado?: number | null
+          monto_reconocido?: number | null
+          notas?: string | null
+          propiedad_id: string
+          referencia?: string | null
+          reserva_id?: string | null
+          reserva_str_id?: string | null
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          categoria?: string
+          cobrado_en?: string | null
+          comisionable?: boolean
+          company_id?: string
+          creado_por?: string | null
+          created_at?: string
+          descripcion?: string
+          estado?: string
+          fecha?: string
+          id?: string
+          justificacion?: string | null
+          moneda?: string
+          monto?: number
+          monto_cobrado?: number | null
+          monto_reconocido?: number | null
+          notas?: string | null
+          propiedad_id?: string
+          referencia?: string | null
+          reserva_id?: string | null
+          reserva_str_id?: string | null
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rentas_cargos_reserva_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rentas_cargos_reserva_propiedad_fk"
+            columns: ["propiedad_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "rentas_propiedades"
+            referencedColumns: ["id", "company_id"]
+          },
+          {
+            foreignKeyName: "rentas_cargos_reserva_reserva_id_fkey"
+            columns: ["reserva_id"]
+            isOneToOne: false
+            referencedRelation: "rentas_reservas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rentas_cargos_reserva_reserva_str_id_fkey"
+            columns: ["reserva_str_id"]
+            isOneToOne: false
+            referencedRelation: "reservas_str"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rentas_conceptos: {
         Row: {
           activo: boolean

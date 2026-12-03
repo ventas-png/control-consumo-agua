@@ -324,3 +324,42 @@ export interface NotaCobroRenta {
   created_at: string
   updated_at: string
 }
+
+/** adicional: algo que pidió el huésped y se le cobra; reclamo: daño o faltante que se reclama. */
+export type TipoCargoReserva = 'adicional' | 'reclamo'
+export type CategoriaCargoReserva =
+  | 'limpieza' | 'early_checkin' | 'late_checkout' | 'compra' | 'mascota' // adicional
+  | 'danio' | 'faltante' // reclamo
+  | 'otro'
+export type EstadoCargoReserva = 'pendiente' | 'en_proceso' | 'cobrado' | 'descartado'
+/** Un adicional por cobrar o un reclamo de una reserva (20261231002400). */
+export interface CargoReservaRenta {
+  id: string
+  company_id: string
+  propiedad_id: string
+  /** Exactamente uno de los dos, como en el desglose. */
+  reserva_id: string | null
+  reserva_str_id: string | null
+  tipo: TipoCargoReserva
+  categoria: CategoriaCargoReserva
+  descripcion: string
+  /** AAAA-MM-DD: del adicional o del incidente. */
+  fecha: string
+  /** Lo que se cobra o se reclama. */
+  monto: number
+  moneda: string
+  estado: EstadoCargoReserva
+  /** Sólo si está cobrado: entra al estado mensual del propietario en ESTE mes. */
+  cobrado_en: string | null
+  monto_cobrado: number | null
+  /** Lo que la contraparte reconoció de lo reclamado (0..monto); null = sin respuesta (20261231002500). */
+  monto_reconocido: number | null
+  /** Por qué se reconoció ese monto; obligatoria si es menos de lo reclamado. */
+  justificacion: string | null
+  /** Lo cobrado lleva comisión de administración. */
+  comisionable: boolean
+  referencia: string | null
+  notas: string | null
+  created_at: string
+  updated_at: string
+}

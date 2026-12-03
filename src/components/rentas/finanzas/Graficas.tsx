@@ -59,6 +59,8 @@ export function IngresosMes({ r, moneda }: { r: ResumenMes; moneda: string }) {
     .map(x => ({ id: x.concepto.id, nombre: x.concepto.nombre, total: x.total, resta: x.concepto.signo === -1 }))
   if (r.rentaContratos > 0) filas.push({ id: 'contratos', nombre: 'Renta de contratos', total: r.rentaContratos, resta: false })
   if (r.ingresoCancelaciones > 0) filas.push({ id: 'cancelaciones', nombre: 'Ingresos por cancelación', total: r.ingresoCancelaciones, resta: false })
+  if (r.adicionalesCobrados > 0) filas.push({ id: 'adicionales', nombre: 'Adicionales cobrados', total: r.adicionalesCobrados, resta: false })
+  if (r.reclamosCobrados > 0) filas.push({ id: 'reclamos', nombre: 'Reclamos cobrados', total: r.reclamosCobrados, resta: false })
   const max = Math.max(1, r.acreditado, ...filas.map(f => f.total))
   const ancho = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`
   const rejilla = { display: 'grid', gridTemplateColumns: 'minmax(90px, 38%) minmax(0, 1fr) auto', gap: '0.6rem', alignItems: 'center' } as const

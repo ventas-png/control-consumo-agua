@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type {
-  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, EstadoReservaRenta, GastoRenta, ImportesRenta, NotaCobroRenta,
+  ArticuloInventarioRenta, CargoReservaRenta, ConceptoRenta, ContratoRenta, EstadoReservaRenta, GastoRenta, ImportesRenta, NotaCobroRenta,
   PoliticaCancelacionRenta, PropiedadRenta, ReservaUnificada,
 } from '../../types'
 import { supabase } from '../../lib/supabase'
@@ -11,6 +11,7 @@ import { MONEDA_DEFECTO, type DatosCancelacion } from './finanzas'
 import { rentasKeys } from './keys'
 
 type Tabla = 'rentas_propiedades' | 'rentas_contratos' | 'rentas_inventario' | 'rentas_gastos' | 'rentas_conceptos' | 'rentas_notas_cobro'
+  | 'rentas_cargos_reserva'
 
 // Las tres tablas de catálogo comparten forma de escritura. `creado_por`,
 // `created_at` y `updated_at` los sella la base: no viajan.
@@ -116,6 +117,11 @@ export function retirarDocumentosContrato(rutas: readonly string[]): void {
 /** Notas de cobro al propietario. El número y la fecha de emisión los pone la base al emitir. */
 export function useNotasCobroMutations(companyId?: string) {
   return useGuardar<NotaCobroRenta>('rentas_notas_cobro', c => [rentasKeys.notasCobro(c) as unknown as unknown[]], companyId)
+}
+
+/** Adicionales y reclamos de una reserva. Lo cobrado no se borra (la base lo impide): primero se regresa a pendiente. */
+export function useCargosReservaMutations(companyId?: string) {
+  return useGuardar<CargoReservaRenta>('rentas_cargos_reserva', c => [rentasKeys.cargosReserva(c) as unknown as unknown[]], companyId)
 }
 
 export function useGastosRentaMutations(companyId?: string) {
