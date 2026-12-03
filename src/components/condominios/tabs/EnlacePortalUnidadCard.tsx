@@ -10,7 +10,7 @@ import {
 
 // Tarjeta del STAFF en Portal Resid. › Mi unidad: emite, copia y regenera el
 // enlace de un solo uso con el que el propietario actualiza sus datos y crea su
-// cuenta (/portal/<token>, migración 20261231002000). Muestra el estado del
+// cuenta (/portal/<token>, migración 20261231002100). Muestra el estado del
 // último enlace: pendiente (con vencimiento), usado (por quién y cuándo),
 // vencido o reemplazado.
 

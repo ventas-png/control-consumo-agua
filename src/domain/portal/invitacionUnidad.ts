@@ -1,5 +1,5 @@
 // domain/portal/invitacionUnidad.ts — Enlace de un solo uso del portal del
-// residente (/portal/<token>, migración 20261231002000).
+// residente (/portal/<token>, migración 20261231002100).
 //
 //   · Staff: emitir/regenerar el enlace de una unidad (RPC con la autorización
 //     adentro) y leer el último emitido (RLS: sólo quien puede emitirlo).

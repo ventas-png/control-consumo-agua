@@ -46,7 +46,9 @@ interface Props {
 // servicio que agrega portal_mis_unidades() (20260822000000). El rol decide qué
 // tabs se muestran para ESA unidad (un cliente puede ser propietario en un
 // proyecto e inquilino en otro).
-type UnidadPortal = Unidad & { rol?: string }
+// `accesos` y `servicio_str` llegan de portal_mis_unidades (20261231001900):
+// lo que el propietario le dio a esta persona y si ve el estado mensual STR.
+type UnidadPortal = Unidad & { rol?: string; accesos?: unknown; servicio_str?: boolean }
 
 // `user_notifications.seccion` es texto libre: los productores escriben tanto
 // secciones de la app de staff ('condominios', 'cobros') como destinos del
@@ -280,11 +282,12 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
   }, [tab, loading, anuncios, unidades, selectedUnidadId, clienteId, resolvedCompanyId])
 
   // Pestañas que ve el residente en una unidad: por su rol, por lo que la
-  // empresa apagó en ese condominio y por lo que incluye el plan de la empresa.
+  // empresa apagó en ese condominio, por lo que incluye el plan de la empresa
+  // y —familia o inquilino— por lo que el propietario le dio (lib/portalAccesos).
   // Mientras no se sabe el plan, las que dependen de él no se ofrecen.
   const visiblesDe = useCallback((u: UnidadPortal | null | undefined) => {
     const pid = u?.project_id ?? ''
-    return tabsVisiblesPortal(u?.rol, pestanasOcultas[pid], funcionesPlan[pid] ?? [])
+    return tabsVisiblesPortal(u?.rol, pestanasOcultas[pid], funcionesPlan[pid] ?? [], u?.accesos)
   }, [pestanasOcultas, funcionesPlan])
 
   // Paquetes de las unidades cuyo condominio muestra Paquetería. Si la empresa
@@ -387,8 +390,9 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
   const proyectoId = unidad?.project_id ?? ''
 
   // Tabs visibles según el rol del residente en ESTA unidad (propietario ve
-  // todo; inquilino/familiar solo lo operativo) menos las que la empresa apagó
-  // en su condominio y las que su plan no incluye — ver lib/portalTabs.
+  // todo; inquilino/familiar lo operativo que el propietario le dio) menos las
+  // que la empresa apagó en su condominio y las que su plan no incluye — ver
+  // lib/portalTabs.
   const idsVisibles   = visiblesDe(unidad)
   const tabsVisibles  = PORTAL_TABS.filter(t => idsVisibles.includes(t.id))
 
@@ -611,6 +615,8 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
                 companyId={resolvedCompanyId}
                 isAdmin={false}
                 esPropietario={(unidad.rol ?? 'propietario') === 'propietario'}
+                tabsDelPropietario={idsVisibles}
+                tieneStr={unidad.servicio_str === true}
                 autorNombre={currentUser.name}
                 autorUserId={currentUser.user_id}
                 onRefresh={cargarDatos}
@@ -695,6 +701,7 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
                 companyId={resolvedCompanyId}
                 solicitudRenta={solicitudRentaU}
                 onSolicitudChange={cargarDatos}
+                tabsDelPropietario={idsVisibles}
               />
             )}
             {tab === 'mudanza' && (

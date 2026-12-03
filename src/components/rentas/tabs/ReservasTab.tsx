@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type {
-  ConceptoRenta, EstadoReservaRenta, LiquidacionRenta, PlataformaRenta, PoliticaCancelacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
+  ConceptoRenta, EstadoReservaRenta, ImportesRenta, LiquidacionRenta, PlataformaRenta, PoliticaCancelacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
 } from '../../../types'
 import {
   ESTADO_RESERVA_LABEL, ESTADOS_RESERVA, PLATAFORMA_LABEL, PLATAFORMAS,
   mensajeErrorRentas, mesesDeReservas, noches, reservaEnMes, reservasSolapadas,
 } from '../../../domain/rentas/logica'
 import {
-  MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, POLITICAS_CANCELACION, TIPO_CANCELACION_LABEL, cancelacionDe, claveReserva,
+  BLOQUE_LABEL, BLOQUE_TOTAL_LABEL, BLOQUES, MONEDA_DEFECTO, POLITICA_CANCELACION_LABEL, conceptosDeBloque, POLITICAS_CANCELACION, TIPO_CANCELACION_LABEL, cancelacionDe, claveReserva,
   datosDeCancelacion, importesDeFormulario, monedaDeReserva, tieneDesglose, totalCobradoReserva, totalesDesglose,
 } from '../../../domain/rentas/finanzas'
 import { useReservasRentaMutations, type DatosReserva } from '../../../domain/rentas/mutations'
@@ -127,6 +127,13 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
   const [filtro, setFiltro] = useState<Filtro>('todas')
   const [propiedadFiltro, setPropiedadFiltro] = useState('')
   const [mesFiltro, setMesFiltro] = useState('')
+  // Reservas con el desglose desplegado debajo de su fila (sólo lectura).
+  const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set())
+  const alternar = (clave: string) => setAbiertas(prev => {
+    const sig = new Set(prev)
+    if (sig.has(clave)) sig.delete(clave); else sig.add(clave)
+    return sig
+  })
   const [editando, setEditando] = useState<ReservaUnificada | 'nueva' | null>(null)
   const [importando, setImportando] = useState(false)
   // Personas del grupo: como estaban y como quedan.
@@ -389,8 +396,14 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
               {visibles.map(r => {
                 const p = propiedadPorId.get(r.propiedad_id)
                 const n = noches(r.fecha_entrada, r.fecha_salida)
+                const clave = `${r.origen}-${r.id}`
+                const importes = liquidaciones.get(claveReserva(r))?.importes
+                const conDesglose = tieneDesglose(importes)
+                const abierta = abiertas.has(clave)
+                const columnas = permisos.editar || permisos.eliminar ? 7 : 6
                 return (
-                  <tr key={`${r.origen}-${r.id}`} style={fila}>
+                  <Fragment key={clave}>
+                  <tr style={fila}>
                     <td data-label="Propiedad" style={td}>
                       <div style={{ fontWeight: 600 }}>{p?.nombre ?? 'Propiedad'}</div>
                       <div style={tenue}>
@@ -411,7 +424,13 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
                     </td>
                     <td data-label="Total" style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                       {r.monto_total === null ? '—' : formatCurrency(r.monto_total, monedaDeReserva(r, liquidaciones))}
-                      {tieneDesglose(liquidaciones.get(claveReserva(r))?.importes) && r.estado !== 'cancelada' && <div style={tenue}>con desglose</div>}
+                      {conDesglose && (
+                        <button type="button" onClick={() => alternar(clave)} aria-expanded={abierta}
+                          aria-label={`${abierta ? 'Ocultar' : 'Ver'} el desglose de la reserva de ${r.huesped_nombre}`}
+                          style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', fontSize: '0.8rem', color: 'var(--at-primary)', textDecoration: 'underline' }}>
+                          {abierta ? 'Ocultar desglose ▴' : 'Ver desglose ▾'}
+                        </button>
+                      )}
                       {r.estado === 'cancelada' && <ResumenCancelacion c={cancelacionDe(liquidaciones.get(claveReserva(r)))} moneda={monedaDeReserva(r, liquidaciones)} />}
                     </td>
                     <td data-label="Estado" style={td}>
@@ -434,6 +453,14 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
                       </td>
                     )}
                   </tr>
+                  {abierta && conDesglose && (
+                    <tr>
+                      <td colSpan={columnas} style={{ ...td, background: 'var(--at-surface-2)', paddingTop: '0.75rem', paddingBottom: '0.75rem' }}>
+                        <DesgloseLectura conceptos={conceptos} importes={importes} moneda={monedaDeReserva(r, liquidaciones)} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 )
               })}
             </tbody>
@@ -638,6 +665,38 @@ export default function ReservasTab({ propiedades, reservas, proyectos, concepto
           </form>
         </EditModal>
       )}
+    </div>
+  )
+}
+
+/** El desglose de cobro de una reserva, sólo para leer: lo del huésped y lo recibido, con sus totales. */
+function DesgloseLectura({ conceptos, importes, moneda }: { conceptos: ConceptoRenta[]; importes: ImportesRenta | null | undefined; moneda: string }) {
+  const totales = totalesDesglose(conceptos, importes)
+  const fmt = (n: number) => formatCurrency(n, moneda)
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+      {BLOQUES.map(bloque => {
+        const filas = conceptosDeBloque(conceptos, bloque).filter(c => typeof importes?.[c.id] === 'number' && importes[c.id] !== 0)
+        return (
+          <section key={bloque} aria-label={BLOQUE_LABEL[bloque]}>
+            <div style={{ fontWeight: 600, marginBottom: '0.35rem' }}>{BLOQUE_LABEL[bloque]}</div>
+            {filas.length === 0 ? <div style={tenue}>Sin importes</div> : (
+              <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.2rem 1rem', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                {filas.map(c => (
+                  <Fragment key={c.id}>
+                    <dt style={tenue}>{c.signo < 0 ? '− ' : ''}{c.nombre}</dt>
+                    <dd style={{ margin: 0, textAlign: 'right' }}>{fmt(importes?.[c.id] ?? 0)}</dd>
+                  </Fragment>
+                ))}
+                <dt style={{ fontWeight: 600, borderTop: '1px solid var(--at-line)', paddingTop: '0.25rem' }}>{BLOQUE_TOTAL_LABEL[bloque]}</dt>
+                <dd style={{ margin: 0, textAlign: 'right', fontWeight: 600, borderTop: '1px solid var(--at-line)', paddingTop: '0.25rem' }}>
+                  {fmt(bloque === 'huesped' ? totales.huesped : totales.anfitrion)}
+                </dd>
+              </dl>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }

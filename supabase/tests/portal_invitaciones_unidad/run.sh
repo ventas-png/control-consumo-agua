@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
-# Verificación EJECUTABLE de 20261231002000_portal_invitaciones_unidad.
+# Verificación EJECUTABLE de 20261231002100_portal_invitaciones_unidad.
 #
 # QUÉ HACE
 #   1 · fixture     padrón de dos empresas, cuatro unidades con propietarios en
@@ -27,7 +27,7 @@ set -euo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
-NUESTRA="$RAIZ/supabase/migrations/20261231002000_portal_invitaciones_unidad.sql"
+NUESTRA="$RAIZ/supabase/migrations/20261231002100_portal_invitaciones_unidad.sql"
 
 if [ -n "${PGBIN:-}" ]; then PATH="$PGBIN:$PATH"; else
   for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done

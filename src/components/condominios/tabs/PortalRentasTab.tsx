@@ -14,12 +14,19 @@ import {
   fetchHuespedesByReservas,
 } from '../../../domain/condominios/tabQueries'
 import {
-  fetchInquilinosDeUnidad,
+  fetchAccesosDeUnidad,
   registrarInquilino,
   quitarInquilino,
   darDeBajaRenta,
-  type InquilinoDeUnidad,
+  actualizarAccesos,
+  type AccesoDeUnidad,
 } from '../../../domain/portal/inquilinos'
+import {
+  accesosEfectivos, accesosOfrecibles, accesosSugeridosInquilino, mensajeErrorAccesos,
+  type PortalAcceso,
+} from '../../../lib/portalAccesos'
+import { tabsForRol, type PortalTab } from '../../../lib/portalTabs'
+import { AccesosChecklist, AccesosChips, EditarAccesosModal } from './AccesosSelector'
 import { ImageUploader } from '../../shared/ImageUploader'
 import { fileIcon } from '../../shared/FileUploader'
 import { uploadRentaDoc, removeRentaDocs } from '../../../domain/shared/storage'
@@ -68,6 +75,21 @@ const blankInquilino = (): InquilinoForm => ({
   nombre: '', email: '', cuiDui: '', fechaNacimiento: '', telefono: '',
 })
 
+/**
+ * El alta del inquilino arranca con lo que el propietario ya escribió en la
+ * solicitud aprobada (nombre, documento, email y teléfono del arrendatario).
+ * La fecha de nacimiento no está en la solicitud: se pide aquí.
+ */
+function inquilinoDesdeSolicitud(s: SolicitudRentaUnidad | null): InquilinoForm {
+  return {
+    ...blankInquilino(),
+    nombre: s?.arrendatario_nombre?.trim() ?? '',
+    email: s?.arrendatario_email?.trim() ?? '',
+    cuiDui: s?.arrendatario_identificacion?.trim() ?? '',
+    telefono: s?.arrendatario_telefono?.trim() ?? '',
+  }
+}
+
 interface Props {
   unidadId: string
   unidadNombre: string
@@ -75,6 +97,8 @@ interface Props {
   companyId: string
   solicitudRenta: SolicitudRentaUnidad | null
   onSolicitudChange: () => void
+  /** Pestañas que el propietario ve en la unidad: lo que puede darle al inquilino. */
+  tabsDelPropietario?: readonly PortalTab[]
 }
 
 type SubTab = 'arrendamiento' | 'str'
@@ -584,7 +608,7 @@ function SolicitudForm({ unidadId, borrador, onSolicitudChange, prevRechazada, p
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId, solicitudRenta, onSolicitudChange }: Props) {
+export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId, solicitudRenta, onSolicitudChange, tabsDelPropietario }: Props) {
 
   // Determine allowed sub-tabs based on authorization
   const tipoAprobado = solicitudRenta?.estado === 'aprobada'
@@ -614,10 +638,12 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
   const [savingCA, setSavingCA]   = useState(false)
 
   // Acceso del inquilino al portal (self-service del propietario)
-  const [inquilinos, setInquilinos]   = useState<InquilinoDeUnidad[]>([])
+  const [inquilinos, setInquilinos]   = useState<AccesoDeUnidad[]>([])
   const [showInq, setShowInq]         = useState(false)
   const [formInq, setFormInq]         = useState<InquilinoForm>(blankInquilino())
+  const [accesosInq, setAccesosInq]   = useState<PortalAcceso[]>([])
   const [savingInq, setSavingInq]     = useState(false)
+  const [editAccesosInq, setEditAccesosInq] = useState<AccesoDeUnidad | null>(null)
 
   // STR form
   const [showSTR, setShowSTR]     = useState(false)
@@ -672,10 +698,11 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
   // arrendamiento (el RPC igualmente lo exige server-side).
   const permiteArrendamiento = tipoAprobado === 'arrendamiento' || tipoAprobado === 'ambas'
 
+  // Los accesos de la unidad traen al inquilino con lo que ve en el portal.
   const cargarInquilinos = useCallback(async () => {
     if (!unidadId || !permiteArrendamiento) { setInquilinos([]); return }
-    const { data } = await fetchInquilinosDeUnidad(unidadId)
-    setInquilinos(data)
+    const { data } = await fetchAccesosDeUnidad(unidadId)
+    setInquilinos(data.filter(a => a.tipo === 'arrendatario'))
   }, [unidadId, permiteArrendamiento])
 
   useEffect(() => { cargarInquilinos() }, [cargarInquilinos])
@@ -683,6 +710,39 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
   // ── Inquilino helpers ───────────────────────────────────────────────────────
 
   const inquilinosActivos = inquilinos.filter(i => i.activo)
+
+  // Lo que se le puede dar al inquilino (lo que el propietario ve, sin STR) y lo
+  // que se propone según quién paga el mantenimiento en la solicitud aprobada.
+  const ofreciblesInq = accesosOfrecibles({
+    para: 'inquilino',
+    tabsDelPropietario: tabsDelPropietario ?? tabsForRol('propietario'),
+    tieneStr: false,
+  })
+  const respMantenimiento = solicitudRenta?.resp_mantenimiento ?? null
+  const ayudaInq: Partial<Record<PortalAcceso, string>> | undefined = respMantenimiento
+    ? { cuenta: respMantenimiento === 'inquilino' ? 'El mantenimiento lo paga el inquilino.' : 'El mantenimiento lo pagas tú.' }
+    : undefined
+
+  function abrirAltaInquilino() {
+    setFormInq(inquilinoDesdeSolicitud(solicitudRenta))
+    setAccesosInq(accesosSugeridosInquilino(ofreciblesInq, solicitudRenta))
+    setShowInq(true)
+  }
+
+  async function guardarAccesosInquilino(i: AccesoDeUnidad, nuevos: PortalAcceso[]): Promise<boolean> {
+    const { familiaresAjustados, error } = await actualizarAccesos(unidadId, i.cliente_id, nuevos)
+    if (error) { notify({ variant: 'error', title: 'No se pudieron guardar los accesos', text: mensajeErrorAccesos(error) }); return false }
+    notify({
+      variant: 'success',
+      title: 'Accesos actualizados',
+      text: familiaresAjustados > 0
+        ? `También se ajustó lo que ve${familiaresAjustados === 1 ? '' : 'n'} ${familiaresAjustados} familiar${familiaresAjustados === 1 ? '' : 'es'} de su núcleo.`
+        : undefined,
+      duration: familiaresAjustados > 0 ? 3000 : 1400,
+    })
+    cargarInquilinos()
+    return true
+  }
 
   async function saveInquilino() {
     if (!formInq.nombre.trim()) { notify({ variant: 'error', title: 'Error', text: 'El nombre del inquilino es requerido.' }); return }
@@ -697,20 +757,21 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
       cuiDui: formInq.cuiDui.trim(),
       fechaNacimiento: formInq.fechaNacimiento,
       telefono: formInq.telefono,
+      accesos: accesosInq,
     })
     setSavingInq(false)
-    if (error) { notify({ variant: 'error', title: 'No se pudo dar acceso', text: error }); return }
+    if (error) { notify({ variant: 'error', title: 'No se pudo dar acceso', text: mensajeErrorAccesos(error) }); return }
     setShowInq(false); setFormInq(blankInquilino())
     notify({
       variant: 'success',
       title: 'Acceso otorgado',
-      text: 'Su inquilino ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad.',
+      text: 'Su inquilino ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad, con las secciones que marcaste.',
       duration: 5000,
     })
     cargarInquilinos()
   }
 
-  async function removeInquilino(i: InquilinoDeUnidad) {
+  async function removeInquilino(i: AccesoDeUnidad) {
     const r = await confirm({
       title: '¿Quitar acceso al inquilino?',
       text: `${i.cliente_nombre} y los accesos de su núcleo familiar dejarán de ver esta unidad de inmediato. Sus cuentas no se eliminan.`,
@@ -1103,12 +1164,12 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
               <div>
                 <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--at-ink)' }}>👥 Acceso de mi inquilino al portal</div>
                 <div style={{ fontSize: '12.5px', color: 'var(--at-ink-3)', marginTop: '2px' }}>
-                  Tu inquilino podrá entrar con su propia cuenta y ver únicamente esta unidad: reservar amenidades, reportar mantenimiento, registrar visitantes y más.
+                  Tu inquilino podrá entrar con su propia cuenta y ver únicamente esta unidad, con las secciones que le des: reservar amenidades, reportar mantenimiento, registrar visitantes y más.
                 </div>
               </div>
               {inquilinosActivos.length === 0 && (
                 <button
-                  onClick={() => { setFormInq(blankInquilino()); setShowInq(true) }}
+                  onClick={abrirAltaInquilino}
                   style={{ padding: '8px 16px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
                 >+ Dar acceso</button>
               )}
@@ -1137,11 +1198,18 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
                       Pídele que cree su cuenta en la app con su DPI/CUI, fecha de nacimiento y email.
                     </div>
                   )}
+                  <AccesosChips efectivos={accesosEfectivos('arrendatario', i.accesos)} porDefecto={i.accesos === null} />
                 </div>
-                <button
-                  onClick={() => removeInquilino(i)}
-                  style={{ padding: '7px 14px', background: 'var(--at-danger-tint)', color: 'var(--at-danger)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
-                >Quitar acceso</button>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', flexShrink: 0 }}>
+                  <button
+                    onClick={() => setEditAccesosInq(i)}
+                    style={{ padding: '7px 14px', background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                  >🔑 Accesos</button>
+                  <button
+                    onClick={() => removeInquilino(i)}
+                    style={{ padding: '7px 14px', background: 'var(--at-danger-tint)', color: 'var(--at-danger)', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                  >Quitar acceso</button>
+                </div>
               </div>
             ))}
           </div>
@@ -1282,6 +1350,12 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
                     <input style={fieldStyle} value={formInq.telefono} onChange={e => setFormInq(p => ({ ...p, telefono: e.target.value }))} placeholder="+502 0000-0000" />
                   </div>
                 </div>
+                <div style={{ marginBottom: '16px' }}>
+                  <AccesosChecklist opciones={ofreciblesInq} value={accesosInq} onChange={setAccesosInq} ayuda={ayudaInq} />
+                  <div style={{ fontSize: '11.5px', color: 'var(--at-ink-3)', marginTop: '6px' }}>
+                    Propuesto según quién paga cada servicio en la solicitud aprobada. Su familia no verá más que él.
+                  </div>
+                </div>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                   <button onClick={() => setShowInq(false)} style={{ padding: '9px 20px', background: 'var(--at-chip)', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: 'var(--at-ink-2)' }}>Cancelar</button>
                   <button onClick={saveInquilino} disabled={savingInq} style={{ padding: '9px 22px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '8px', cursor: savingInq ? 'not-allowed' : 'pointer', fontWeight: 600, fontSize: '13px', opacity: savingInq ? 0.7 : 1 }}>
@@ -1291,6 +1365,16 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
               </div>
             </div>
             </ModalPortal>
+          )}
+          {editAccesosInq && (
+            <EditarAccesosModal
+              nombre={editAccesosInq.cliente_nombre}
+              opciones={ofreciblesInq}
+              actuales={accesosEfectivos('arrendatario', editAccesosInq.accesos)}
+              nota="Lo que le quites al inquilino también se le quita a su familia. El estado mensual STR es tuyo: no se da al inquilino."
+              onCancel={() => setEditAccesosInq(null)}
+              onGuardar={nuevos => guardarAccesosInquilino(editAccesosInq, nuevos)}
+            />
           )}
         </>
       ) : (

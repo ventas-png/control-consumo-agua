@@ -54,12 +54,20 @@ export function facturaTransicionaAPagada(estado: string | null | undefined): bo
  *   • cuota diferenciada → solo el residente cuyo rol coincide (propietario paga las
  *     'propietario', inquilino/'arrendatario' las suyas, etc.).
  * El dueño de la unidad se modela como rol 'propietario' (unidades.cliente_id).
+ *
+ * `callerAccesos` (20261231002000): lo que el propietario le dejó ver a ese
+ * familiar o inquilino (unidad_residentes.accesos). Sin «cuenta» en la
+ * selección no ve las cuotas —la RLS las niega con la política
+ * cuotas_condominio_accesos_portal— y tampoco las paga. NULL = lo de siempre;
+ * al propietario no le aplica.
  */
 export function residentePuedePagarCuota(
   rolResponsable: string | null | undefined,
   callerRol: string | null | undefined,
+  callerAccesos?: readonly string[] | null,
 ): boolean {
   if (!callerRol) return false
+  if (callerRol !== 'propietario' && Array.isArray(callerAccesos) && !callerAccesos.includes('cuenta')) return false
   if (rolResponsable == null || rolResponsable === '') return true
   return rolResponsable === callerRol
 }

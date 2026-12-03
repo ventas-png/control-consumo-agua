@@ -133,4 +133,22 @@ describe('CondominiosClientPortal — módulos y plan', () => {
     expect(nombres.some(n => n.includes('Asambleas'))).toBe(false)
     expect(nombres.some(n => n.includes('Transparencia'))).toBe(false)
   })
+
+  it('el familiar ve sólo lo que el propietario le dio (20261231001900)', async () => {
+    h.unidades = [{ ...unidad('casa-a', 'p-condo', true, 'familiar'), accesos: ['tickets', 'visitantes'] }]
+    render(<CondominiosClientPortal currentUser={usuario} onLogout={() => {}} />)
+    const nombres = await pestanas()
+    expect(nombres.some(n => n.includes('Mantenimiento'))).toBe(true)
+    expect(nombres.some(n => n.includes('Visitantes'))).toBe(true)
+    expect(nombres.some(n => n.includes('Reservas'))).toBe(false)
+    expect(nombres.some(n => n.includes('Mi Cuenta'))).toBe(false)
+  })
+
+  it('sin selección (accesos NULL), el familiar ve lo de siempre', async () => {
+    h.unidades = [{ ...unidad('casa-a', 'p-condo', true, 'familiar'), accesos: null }]
+    render(<CondominiosClientPortal currentUser={usuario} onLogout={() => {}} />)
+    const nombres = await pestanas()
+    expect(nombres.some(n => n.includes('Reservas'))).toBe(true)
+    expect(nombres.some(n => n.includes('Mi Cuenta'))).toBe(true)
+  })
 })

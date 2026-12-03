@@ -157,6 +157,10 @@ moneda y el desglose se llevan en Manejo de Rentas › Reservas y Finanzas.
 Las horas estimadas de llegada y salida se eligen con `HoraSelect` (hora, minutos cada 15, a. m. / p. m.) en los dos
 formularios, sin teclado.
 
+## El propietario ve su estado mensual (migración `20261231001900_portal_accesos_por_miembro_y_str`)
+
+Con su unidad en renta de corto plazo, el propietario abre **🏨 STR** en el selector superior del portal y ve el mismo estado mensual que Finanzas genera, con PDF. Lo alimenta `portal_str_estado_mes`, que entrega una unidad y un mes, sin el contacto de los huéspedes y sólo con los gastos a su cargo. El cálculo es el mismo `resumenMes` + `contenidoEstadoMensual`. Detalle en [PORTAL_ACCESOS_Y_STR.md](PORTAL_ACCESOS_Y_STR.md).
+
 ## Archivos
 
 | Qué | Dónde |

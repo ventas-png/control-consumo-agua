@@ -1,7 +1,7 @@
 // Lógica pura de portal-invitacion-unidad, separada del handler para testearla
 // en vitest (sin Deno ni supabase-js). El handler (index.ts) importa estos símbolos.
 
-/** Estados que devuelve preview_invitacion_portal_unidad (migración 20261231002000). */
+/** Estados que devuelve preview_invitacion_portal_unidad (migración 20261231002100). */
 export type EstadoInvitacion =
   | 'valida'
   | 'no_encontrada'

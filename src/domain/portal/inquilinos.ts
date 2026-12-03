@@ -5,6 +5,7 @@
 // datos (boundary T7). `supabase` laxo: los RPCs aún no están en el esquema
 // generado (entran con el próximo gen:db-types).
 import { supabase } from '../../lib/supabase'
+import { normalizarAccesos, type PortalAcceso } from '../../lib/portalAccesos'
 
 /** Arrendatario de una unidad, con los datos que el RPC proyecta del cliente. */
 export interface InquilinoDeUnidad {
@@ -27,6 +28,25 @@ export interface RegistrarInquilinoInput {
   cuiDui: string
   fechaNacimiento: string
   telefono?: string
+  /**
+   * Qué verá en el portal de la unidad (20261231001900). Sin pasarlo, «lo de
+   * siempre» de su rol; la familia del inquilino hereda lo del inquilino.
+   */
+  accesos?: PortalAcceso[]
+}
+
+// Con selección se llama la sobrecarga de 7 argumentos; sin ella, la de 6 de
+// siempre (así una base todavía sin 20261231001900 sigue registrando).
+function argsAlta(input: RegistrarInquilinoInput) {
+  const base = {
+    p_unidad_id: input.unidadId,
+    p_nombre: input.nombre,
+    p_email: input.email,
+    p_cui_dui: input.cuiDui,
+    p_fecha_nacimiento: input.fechaNacimiento,
+    p_telefono: input.telefono?.trim() || null,
+  }
+  return input.accesos ? { ...base, p_accesos: input.accesos } : base
 }
 
 /** Arrendatarios de una unidad PROPIA (0 filas si la unidad no es del llamante). */
@@ -47,14 +67,7 @@ export async function fetchInquilinosDeUnidad(
 export async function registrarInquilino(
   input: RegistrarInquilinoInput,
 ): Promise<{ error: string | null }> {
-  const { error } = await supabase.rpc('portal_registrar_inquilino', {
-    p_unidad_id: input.unidadId,
-    p_nombre: input.nombre,
-    p_email: input.email,
-    p_cui_dui: input.cuiDui,
-    p_fecha_nacimiento: input.fechaNacimiento,
-    p_telefono: input.telefono?.trim() || null,
-  })
+  const { error } = await supabase.rpc('portal_registrar_inquilino', argsAlta(input))
   return { error: error?.message ?? null }
 }
 
@@ -90,6 +103,8 @@ export interface AccesoDeUnidad {
   cliente_email: string | null
   cliente_telefono: string | null
   tiene_cuenta: boolean
+  /** Qué ve en el portal; null = lo de siempre para su rol (20261231001900). */
+  accesos: PortalAcceso[] | null
 }
 
 /** Todos los accesos no-propietario de una unidad PROPIA (0 filas si no es del llamante). */
@@ -99,7 +114,35 @@ export async function fetchAccesosDeUnidad(
   const { data, error } = await supabase.rpc('portal_accesos_de_unidad', {
     p_unidad_id: unidadId,
   })
-  return { data: (data as AccesoDeUnidad[] | null) ?? [], error: error?.message ?? null }
+  const filas = (data as (Omit<AccesoDeUnidad, 'accesos'> & { accesos?: unknown })[] | null) ?? []
+  return {
+    data: filas.map(f => ({ ...f, accesos: normalizarAccesos(f.accesos) })),
+    error: error?.message ?? null,
+  }
+}
+
+/**
+ * Cambia qué ve un familiar o el inquilino en el portal de una unidad propia.
+ * Al inquilino nunca 'str'; a la familia del inquilino nada que el inquilino no
+ * vea. Si al inquilino se le quita algo, el servidor se lo quita también a su
+ * núcleo y devuelve a cuántos ajustó.
+ */
+export async function actualizarAccesos(
+  unidadId: string,
+  clienteId: string,
+  accesos: PortalAcceso[],
+): Promise<{ accesos: PortalAcceso[] | null; familiaresAjustados: number; error: string | null }> {
+  const { data, error } = await supabase.rpc('portal_actualizar_accesos', {
+    p_unidad_id: unidadId,
+    p_cliente_id: clienteId,
+    p_accesos: accesos,
+  })
+  const r = data as { accesos?: unknown; familiares_ajustados?: number } | null
+  return {
+    accesos: normalizarAccesos(r?.accesos),
+    familiaresAjustados: r?.familiares_ajustados ?? 0,
+    error: error?.message ?? null,
+  }
 }
 
 /**
@@ -110,14 +153,7 @@ export async function fetchAccesosDeUnidad(
 export async function registrarFamiliar(
   input: RegistrarInquilinoInput,
 ): Promise<{ error: string | null }> {
-  const { error } = await supabase.rpc('portal_registrar_familiar', {
-    p_unidad_id: input.unidadId,
-    p_nombre: input.nombre,
-    p_email: input.email,
-    p_cui_dui: input.cuiDui,
-    p_fecha_nacimiento: input.fechaNacimiento,
-    p_telefono: input.telefono?.trim() || null,
-  })
+  const { error } = await supabase.rpc('portal_registrar_familiar', argsAlta(input))
   return { error: error?.message ?? null }
 }
 

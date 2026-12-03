@@ -14,12 +14,21 @@
 
 export type ServicioPortal = 'agua' | 'condominios'
 
+/** Módulo del selector superior del portal. 'str' es el estado mensual de renta corta. */
+export type ModuloPortal = 'condominios' | 'agua' | 'str'
+
 export interface ServiciosResidente {
   servicio_agua: boolean
   servicio_condominios: boolean
+  /**
+   * Alguna unidad tiene estado mensual STR que ESTA persona puede ver: es su
+   * propietario (o un familiar al que se lo dio) y la unidad está en renta de
+   * corto plazo (20261231001900, `servicio_str` de portal_mis_unidades).
+   */
+  servicio_str: boolean
 }
 
-type FilaServicios = { servicio_agua?: unknown; servicio_condominios?: unknown }
+type FilaServicios = { servicio_agua?: unknown; servicio_condominios?: unknown; servicio_str?: unknown }
 
 function filasDe(raw: unknown): FilaServicios[] | null {
   if (!Array.isArray(raw)) return null
@@ -38,24 +47,28 @@ export function serviciosDelResidente(raw: unknown): ServiciosResidente | null {
   return {
     servicio_agua: filas.some(u => u.servicio_agua === true),
     servicio_condominios: filas.some(u => u.servicio_condominios === true),
+    servicio_str: filas.some(u => u.servicio_str === true),
   }
 }
 
 /**
- * Portal al que entra un cliente según sus flags de servicio.
- *   · los dos activos            → 'dual' (selector Condominios / Agua)
- *   · sólo Condominios           → 'condominios'
- *   · cualquier otro caso        → 'agua'
- * Agua es el respaldo histórico: sin flags (lectura fallida) o sin ningún
- * servicio activo (sin unidades) se entra al portal de Agua, como antes. Lo que
- * cambia es que un `false` explícito de Agua ya no se lee como «tiene Agua».
+ * Los módulos del selector superior, en orden: Condominios, Agua y STR.
+ *   · Condominios y STR, sólo con `true` (un dato que falta no los enciende).
+ *   · Agua sale salvo `false` explícito, y es el respaldo histórico: sin
+ *     ningún otro módulo se entra a Agua aunque esté apagado (como antes).
+ * Con más de uno, el portal muestra el selector; con uno, entra directo.
  */
-export function portalDelCliente(flags: { servicio_agua?: boolean; servicio_condominios?: boolean }): 'dual' | 'condominios' | 'agua' {
-  const condominios = flags.servicio_condominios === true
-  const agua = flags.servicio_agua !== false
-  if (condominios && agua) return 'dual'
-  if (condominios) return 'condominios'
-  return 'agua'
+export function modulosDelCliente(flags: { servicio_agua?: boolean; servicio_condominios?: boolean; servicio_str?: boolean }): ModuloPortal[] {
+  const modulos: ModuloPortal[] = []
+  if (flags.servicio_condominios === true) modulos.push('condominios')
+  if (flags.servicio_agua !== false) modulos.push('agua')
+  if (flags.servicio_str === true) modulos.push('str')
+  return modulos.length > 0 ? modulos : ['agua']
+}
+
+/** ¿La unidad entra al portal STR? Sólo con `servicio_str === true`. */
+export function unidadConStr(unidad: object): boolean {
+  return (unidad as FilaServicios).servicio_str === true
 }
 
 /**

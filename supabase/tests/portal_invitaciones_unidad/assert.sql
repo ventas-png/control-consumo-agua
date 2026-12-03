@@ -1,4 +1,4 @@
--- Invariantes de 20261231002000_portal_invitaciones_unidad, ejercidas como cada
+-- Invariantes de 20261231002100_portal_invitaciones_unidad, ejercidas como cada
 -- persona. Cada bloque termina con RAISE NOTICE 'OK …'; run.sh cuenta los OK.
 \set ON_ERROR_STOP on
 

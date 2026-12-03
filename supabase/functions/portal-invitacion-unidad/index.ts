@@ -5,7 +5,7 @@
 // único secreto es el TOKEN (64 hex, emitido por generar_invitacion_portal_unidad),
 // más el origin check y el rate limit. No usa RLS: resuelve el token con
 // service_role a través de dos RPC que SÓLO service_role puede ejecutar
-// (migración 20261231002000).
+// (migración 20261231002100).
 //
 // Acciones:
 //   · preview → preview_invitacion_portal_unidad: empresa, unidad y datos para

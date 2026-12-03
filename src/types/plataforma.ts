@@ -46,6 +46,8 @@ export interface UserSession {
   servicio_condominios?: boolean;
   /** Manejo de Rentas contratado (companies.servicio_rentas). Sólo `true` lo enciende. */
   servicio_rentas?: boolean;
+  /** Residente: alguna unidad suya tiene estado mensual STR que puede ver (portal_mis_unidades). */
+  servicio_str?: boolean;
   // P0 #10: si la empresa exige 2FA, el shell bloquea hasta enrolar TOTP.
   mfa_required?: boolean;
   // RBAC: effective permission keys for this user (e.g. 'condominios.tab.cuotas')

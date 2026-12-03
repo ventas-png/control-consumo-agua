@@ -408,6 +408,6 @@ ON CONFLICT DO NOTHING;
 UPDATE public.unidades SET token_portal = NULL WHERE token_portal IS NOT NULL;
 
 COMMENT ON COLUMN public.unidades.token_portal IS
-  'DEPRECADA (20261231002000): los enlaces del portal viven en portal_invitaciones_unidad. Siempre NULL; se elimina en una migración posterior.';
+  'DEPRECADA (20261231002100): los enlaces del portal viven en portal_invitaciones_unidad. Siempre NULL; se elimina en una migración posterior.';
 COMMENT ON COLUMN public.unidades.portal_activo IS
-  'DEPRECADA (20261231002000): nunca se leyó. Se elimina en una migración posterior.';
+  'DEPRECADA (20261231002100): nunca se leyó. Se elimina en una migración posterior.';

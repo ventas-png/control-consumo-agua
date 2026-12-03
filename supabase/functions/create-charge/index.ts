@@ -172,19 +172,24 @@ Deno.serve(async (req: Request) => {
       // Rol del residente llamante en ESA unidad (espeja la RLS del SELECT de
       // cuotas_condominio): dueño (unidades.cliente_id) → 'propietario'; si no, su
       // membresía activa en unidad_residentes (tipo). null = no es residente.
+      // Y, si es familiar o inquilino, lo que el propietario le dejó ver
+      // (unidad_residentes.accesos): sin «cuenta» no paga (20261231002000).
       let callerRolEnUnidad: string | null = null
+      let callerAccesos: string[] | null = null
       if (callerClienteId) {
         if (uniClienteId === callerClienteId) {
           callerRolEnUnidad = 'propietario'
         } else if (cuota.unidad_id) {
           const { data: ur } = await admin
             .from('unidad_residentes')
-            .select('tipo')
+            .select('tipo, accesos')
             .eq('unidad_id', cuota.unidad_id)
             .eq('cliente_id', callerClienteId)
             .eq('activo', true)
             .maybeSingle()
-          callerRolEnUnidad = (ur as { tipo?: string } | null)?.tipo ?? null
+          const urRow = ur as { tipo?: string; accesos?: string[] | null } | null
+          callerRolEnUnidad = urRow?.tipo ?? null
+          callerAccesos = Array.isArray(urRow?.accesos) ? urRow.accesos : null
         }
       }
 
@@ -194,7 +199,7 @@ Deno.serve(async (req: Request) => {
       // la función carga con service_role (sin RLS). Usuario de tenant: su empresa.
       if (!internal) {
         if (callerClienteId) {
-          if (!residentePuedePagarCuota(cuota.rol_responsable, callerRolEnUnidad)) {
+          if (!residentePuedePagarCuota(cuota.rol_responsable, callerRolEnUnidad, callerAccesos)) {
             return json({ error: 'No autorizado para pagar esta cuota' }, 403)
           }
         } else if (callerCompanyId !== cuota.company_id) {

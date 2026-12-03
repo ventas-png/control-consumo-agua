@@ -1,4 +1,4 @@
--- Lo mínimo que 20261231002000_portal_invitaciones_unidad da por dado: el padrón
+-- Lo mínimo que 20261231002100_portal_invitaciones_unidad da por dado: el padrón
 -- multi-tenant de condominios (empresas, proyectos, unidades, clientes,
 -- membresías), los helpers de acceso de staff y los privilegios POR DEFECTO de
 -- Supabase (anon / authenticated / service_role reciben ALL sobre lo nuevo de

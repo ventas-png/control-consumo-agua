@@ -36,7 +36,7 @@ import { usePinnedItems } from './hooks/usePinnedItems'
 import { buildNavCommands, NAV_COMMANDS } from './lib/navigationCommands'
 import { useKeyboardShortcuts, type ShortcutBinding } from './hooks/useKeyboardShortcuts'
 import {
-  AcceptInvitationPage, CondominiosClientPortal, CustomerPortal, LandingPage,
+  AcceptInvitationPage, CondominiosClientPortal, CustomerPortal, LandingPage, StrClientPortal,
   LegalPage, OAuthOnboardingScreen, PasswordResetModal, PasswordResetPage,
   PortalInvitacionPage, RegisterScreen, SignupCompanyScreen, prefetchSection,
 } from './components/app/lazySections'
@@ -46,7 +46,7 @@ import { MfaGate } from './components/auth/MfaGate'
 import { necesitaAsistentePrimerProyecto } from './domain/empresa/usuarios'
 import { localStorageRutaEnCurso, leerRutaEnCurso, iniciarRutaEnCurso } from './lib/rutaEnCurso'
 import { esRutaDePendientes } from './lib/lecturasOmitidasReglas'
-import { portalDelCliente } from './lib/portalServicios'
+import { modulosDelCliente } from './lib/portalServicios'
 
 // F3.13: ComponentShowcase dev route (/dev/components). `lazy()` va a nivel de
 // módulo, no dentro del render: llamarlo en cada render crea un TIPO de componente
@@ -454,20 +454,28 @@ function AppShell() {
   // Cliente users get their own portal — no admin data needed
   if (currentUser.role === 'cliente') {
     // Módulos del residente: los que su empresa contrata Y el proyecto de su
-    // unidad tiene encendidos (ver lib/portalServicios). Un servicio apagado no
-    // aparece en el selector Condominios / Agua.
-    const portal = portalDelCliente(currentUser)
-    if (portal === 'dual') {
+    // unidad tiene encendidos, más STR si alguna unidad suya está en renta de
+    // corto plazo y puede ver su estado (ver lib/portalServicios). Con más de
+    // uno, el selector superior; un servicio apagado no aparece en él.
+    const modulos = modulosDelCliente(currentUser)
+    if (modulos.length > 1) {
       return (
         <Suspense fallback={<AuthSplash />}>
-          <DualServicePortal currentUser={currentUser} onLogout={handleLogout} />
+          <DualServicePortal currentUser={currentUser} onLogout={handleLogout} modulos={modulos} />
         </Suspense>
       )
     }
-    if (portal === 'condominios') {
+    if (modulos[0] === 'condominios') {
       return (
         <Suspense fallback={<AuthSplash />}>
           <CondominiosClientPortal currentUser={currentUser} onLogout={handleLogout} />
+        </Suspense>
+      )
+    }
+    if (modulos[0] === 'str') {
+      return (
+        <Suspense fallback={<AuthSplash />}>
+          <StrClientPortal currentUser={currentUser} onLogout={handleLogout} />
         </Suspense>
       )
     }
