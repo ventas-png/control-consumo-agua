@@ -28,6 +28,8 @@ export interface PropiedadRenta {
   area_m2: number | null
   /** Por noche en corto plazo; por mes en el resto. */
   tarifa_base: number | null
+  /** Precio de una limpieza de salida que se cobra al propietario (nota de cobro). */
+  tarifa_limpieza?: number | null
   comision_pct: number | null
   /** Horario de la propiedad, `HH:MM[:SS]` (20261231001200): se preselecciona en una reserva nueva. */
   hora_check_in?: string | null
@@ -287,6 +289,38 @@ export interface GastoRenta {
   /** propietario: se le descuenta en su estado mensual; administradora: lo absorbe la empresa. */
   a_cargo_de: CargoGastoRenta
   notas: string | null
+  created_at: string
+  updated_at: string
+}
+
+// ── Notas de cobro al propietario ────────────────────────────────────────────
+export type TipoLineaNota = 'comision' | 'limpieza' | 'limpieza_extra' | 'servicio'
+export interface LineaNotaCobro {
+  tipo: TipoLineaNota
+  descripcion: string
+  /** AAAA-MM-DD; null si no aplica (la comisión). */
+  fecha?: string | null
+  cantidad: number
+  precio: number
+  /** round(cantidad × precio, 2). */
+  monto: number
+}
+export type EstadoNotaCobro = 'borrador' | 'emitida' | 'pagada' | 'anulada'
+export interface NotaCobroRenta {
+  id: string
+  company_id: string
+  propiedad_id: string
+  /** AAAA-MM. */
+  periodo: string
+  /** Correlativo por empresa; null en borrador. */
+  numero: number | null
+  estado: EstadoNotaCobro
+  moneda: string
+  lineas: LineaNotaCobro[]
+  total: number
+  notas: string | null
+  emitida_en: string | null
+  pagada_en: string | null
   created_at: string
   updated_at: string
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
-  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaRenta, ReservaSTR,
+  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, NotaCobroRenta, PropiedadRenta, ReservaRenta, ReservaSTR,
   RevisionInventarioItem, RevisionInventarioRenta,
 } from '../../types'
 import { supabase } from '../../lib/supabase'
@@ -146,6 +146,19 @@ export function useGastosRentaQuery(companyId?: string, enabled = true) {
         supabase.from('rentas_gastos').select('*').eq('company_id', companyId ?? '')
           .order('fecha', { ascending: false }).abortSignal(signal)
           .overrideTypes<GastoRenta[], { merge: false }>())) ?? [],
+    enabled: !!companyId && enabled,
+  })
+}
+
+/** Notas de cobro al propietario (comisión + limpiezas + servicios), del periodo más reciente al más viejo. */
+export function useNotasCobroQuery(companyId?: string, enabled = true) {
+  return useQuery({
+    queryKey: rentasKeys.notasCobro(companyId),
+    queryFn: async () =>
+      (await runQuery<NotaCobroRenta[]>((signal) =>
+        supabase.from('rentas_notas_cobro').select('*').eq('company_id', companyId ?? '')
+          .order('periodo', { ascending: false }).abortSignal(signal)
+          .overrideTypes<NotaCobroRenta[], { merge: false }>())) ?? [],
     enabled: !!companyId && enabled,
   })
 }

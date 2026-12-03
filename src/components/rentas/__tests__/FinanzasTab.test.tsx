@@ -124,6 +124,13 @@ describe('el mes de una propiedad', () => {
     expect(screen.getByRole('button', { name: 'Descargar estado (PDF)' })).toBeTruthy()
   })
 
+  it('la tarjeta de Ocupación cuenta las estadías por país', () => {
+    abrir()
+    const lista = screen.getByLabelText('Estadías por país')
+    expect(within(lista).getByText('Sin país registrado')).toBeTruthy()
+    expect(within(lista).getByText('1')).toBeTruthy()
+  })
+
   it('configurar conceptos lista los dos bloques con sus controles', () => {
     abrir()
     fireEvent.click(screen.getByRole('button', { name: 'Configurar conceptos' }))
@@ -158,6 +165,12 @@ describe('contenido del PDF', () => {
     expect(c.gastos).toHaveLength(1)
     expect(c.emitido).toBe('01/03/2026')
     expect(c.archivo).toBe('estado_apto_1d_sq_2026-02.pdf')
+  })
+  it('la ocupación lista las estadías por país, sin bandera en el PDF', () => {
+    const conPais = reservas.map(r => ({ ...r, huesped_pais: 'GT' }))
+    const resumen = resumenMes({ propiedad: propiedades[0], mes: '2026-02', reservas: conPais, contratos: [], gastos, conceptos, liquidaciones })
+    const c = contenidoEstadoMensual({ propiedad: propiedades[0], resumen, reservas: conPais, liquidaciones, conceptos, gastos, moneda: 'USD' })
+    expect(c.ocupacion.filas.slice(-2)).toEqual([['Estadías por país', ''], ['   Guatemala', '1']])
   })
   it('sin condominio dice «Propiedad independiente»', () => {
     const resumen = resumenMes({ propiedad: propiedades[1], mes: '2026-02', reservas: [], contratos: [], gastos: [], conceptos, liquidaciones })

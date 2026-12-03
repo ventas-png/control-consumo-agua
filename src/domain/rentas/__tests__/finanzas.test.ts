@@ -144,6 +144,21 @@ describe('resumenMes — la hoja de febrero', () => {
   })
 })
 
+describe('estadías por país', () => {
+  it('cuenta las estadías del mes por país del huésped; sin país al final; la cancelada no cuenta', () => {
+    const [a, b, c, d, e] = RESERVAS
+    const r = mes({ reservas: [
+      { ...a, huesped_pais: 'GT' }, { ...b, huesped_pais: 'US' }, { ...c, huesped_pais: 'GT' },
+      { ...d, huesped_pais: null }, { ...e, huesped_pais: 'US', estado: 'cancelada' },
+    ] })
+    expect(r.porPais).toEqual([{ pais: 'GT', estadias: 2 }, { pais: 'US', estadias: 1 }, { pais: null, estadias: 1 }])
+    expect(r.porPais.reduce((t, x) => t + x.estadias, 0)).toBe(r.estadias)
+  })
+  it('sin estadías, la lista va vacía', () => {
+    expect(mes({ reservas: [] }).porPais).toEqual([])
+  })
+})
+
 describe('contratos en el mes', () => {
   const contrato = (extra: Partial<ContratoRenta> = {}): ContratoRenta => ({
     id: 'k1', company_id: 'c1', propiedad_id: 'p1', inquilino_nombre: 'Inq', inquilino_identificacion: null, inquilino_telefono: null,

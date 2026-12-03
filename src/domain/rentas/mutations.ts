@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type {
-  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, EstadoReservaRenta, GastoRenta, ImportesRenta,
+  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, EstadoReservaRenta, GastoRenta, ImportesRenta, NotaCobroRenta,
   PoliticaCancelacionRenta, PropiedadRenta, ReservaUnificada,
 } from '../../types'
 import { supabase } from '../../lib/supabase'
@@ -10,7 +10,7 @@ import { BUCKET_RENTAS_CONTRATOS, BUCKET_RENTAS_INVENTARIO } from '../shared/buc
 import { MONEDA_DEFECTO, type DatosCancelacion } from './finanzas'
 import { rentasKeys } from './keys'
 
-type Tabla = 'rentas_propiedades' | 'rentas_contratos' | 'rentas_inventario' | 'rentas_gastos' | 'rentas_conceptos'
+type Tabla = 'rentas_propiedades' | 'rentas_contratos' | 'rentas_inventario' | 'rentas_gastos' | 'rentas_conceptos' | 'rentas_notas_cobro'
 
 // Las tres tablas de catálogo comparten forma de escritura. `creado_por`,
 // `created_at` y `updated_at` los sella la base: no viajan.
@@ -111,6 +111,11 @@ export function retirarFotosInventario(rutas: readonly string[]): void {
 /** Retira PDF de contratos del bucket, DESPUÉS de guardar o borrar la fila (misma regla que las fotos). */
 export function retirarDocumentosContrato(rutas: readonly string[]): void {
   if (rutas.length > 0) void removeMedia(BUCKET_RENTAS_CONTRATOS, [...rutas])
+}
+
+/** Notas de cobro al propietario. El número y la fecha de emisión los pone la base al emitir. */
+export function useNotasCobroMutations(companyId?: string) {
+  return useGuardar<NotaCobroRenta>('rentas_notas_cobro', c => [rentasKeys.notasCobro(c) as unknown as unknown[]], companyId)
 }
 
 export function useGastosRentaMutations(companyId?: string) {

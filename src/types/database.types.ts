@@ -19985,6 +19985,75 @@ export type Database = {
           },
         ]
       }
+      rentas_notas_cobro: {
+        Row: {
+          company_id: string
+          creado_por: string | null
+          created_at: string
+          emitida_en: string | null
+          estado: string
+          id: string
+          lineas: Json
+          moneda: string
+          notas: string | null
+          numero: number | null
+          pagada_en: string | null
+          periodo: string
+          propiedad_id: string
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          creado_por?: string | null
+          created_at?: string
+          emitida_en?: string | null
+          estado?: string
+          id?: string
+          lineas?: Json
+          moneda?: string
+          notas?: string | null
+          numero?: number | null
+          pagada_en?: string | null
+          periodo: string
+          propiedad_id: string
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          creado_por?: string | null
+          created_at?: string
+          emitida_en?: string | null
+          estado?: string
+          id?: string
+          lineas?: Json
+          moneda?: string
+          notas?: string | null
+          numero?: number | null
+          pagada_en?: string | null
+          periodo?: string
+          propiedad_id?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rentas_notas_cobro_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rentas_notas_cobro_propiedad_fk"
+            columns: ["propiedad_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "rentas_propiedades"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
       rentas_propiedades: {
         Row: {
           area_m2: number | null
@@ -20009,6 +20078,7 @@ export type Database = {
           propietario_nombre: string | null
           propietario_telefono: string | null
           tarifa_base: number | null
+          tarifa_limpieza: number | null
           tipo_detalle: string | null
           tipo_renta: string
           unidad_id: string | null
@@ -20037,6 +20107,7 @@ export type Database = {
           propietario_nombre?: string | null
           propietario_telefono?: string | null
           tarifa_base?: number | null
+          tarifa_limpieza?: number | null
           tipo_detalle?: string | null
           tipo_renta?: string
           unidad_id?: string | null
@@ -20065,6 +20136,7 @@ export type Database = {
           propietario_nombre?: string | null
           propietario_telefono?: string | null
           tarifa_base?: number | null
+          tarifa_limpieza?: number | null
           tipo_detalle?: string | null
           tipo_renta?: string
           unidad_id?: string | null
@@ -27538,6 +27610,8 @@ export type Database = {
         Args: { p_accion: string; p_ruta: string }
         Returns: boolean
       }
+      rentas_nota_lineas_validas: { Args: { p_lineas: Json }; Returns: boolean }
+      rentas_nota_total: { Args: { p_lineas: Json }; Returns: number }
       rentas_fotos_en_carpeta: {
         Args: { p_company: string; p_fotos: string[]; p_propiedad: string }
         Returns: boolean

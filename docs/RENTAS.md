@@ -328,3 +328,33 @@ Un contrato cancelado no cuenta. Uno finalizado sigue fijando la comisión de la
 - **Borrar**: solo un archivo que ningún contrato nombra. El cliente guarda la fila y luego retira lo que sobró.
 
 Si se cambia la propiedad en el formulario, se suelta el PDF ya subido. La suite `supabase/tests/rentas_contratos_admin/run.sh` lo ejerce como cada persona y tiene nueve mutantes.
+
+## Comisiones y servicios: nota de cobro al propietario (migración `20261231002200_rentas_notas_cobro`)
+
+En el corto plazo, el dinero de las plataformas llega a la cuenta del propietario («Acreditación a recibir en cuenta», en Finanzas). La administradora le cobra **aparte** con una **nota de cobro** por propiedad y mes, en la pestaña **Comisiones** (`/rentas/comisiones`). La pestaña usa los permisos de Finanzas.
+
+- **Propuesta:**
+  - La comisión del mes: la misma que calcula Finanzas, con el contrato de administración por tramos o el % de la propiedad.
+  - Una **limpieza de salida** por cada salida de huésped del mes que no esté cancelada, al precio `rentas_propiedades.tarifa_limpieza`. Ese precio se define en Propiedades, solo para corto plazo.
+- **El operario puede:**
+  - cambiar o quitar líneas;
+  - agregar **limpiezas extra** y **servicios adicionales**;
+  - agregar notas;
+  - recalcular la propuesta.
+- **Guardado:** la nota vive en `rentas_notas_cobro`, con `lineas` (jsonb) y `total`.
+  - El `CHECK` `rentas_nota_lineas_validas` exige tipo, descripción, cantidad > 0, precio ≥ 0 y monto = round(cantidad × precio, 2).
+  - El total debe ser la suma de los montos.
+  - La app usa cantidades enteras y calcula en centavos.
+- **Flujo** (trigger `rentas_nota_cobro_flujo`):
+  - Borrador → **emitida**: recibe el folio correlativo por empresa, NC-0001…, y la fecha de emisión.
+  - Emitida → **pagada**, con fecha de pago. Pagada → emitida deshace el pago.
+  - Emitida o pagada → **anulada**, que es final.
+  - Una nota emitida no cambia de contenido. Solo se borra un borrador. Hay una nota viva por propiedad y mes; si se anula, el mes admite otra.
+- **RLS:** las claves de `rentas.finanzas.*`.
+  - Ver → `view`.
+  - Crear → `create`.
+  - Editar, emitir, pagar y anular → `edit`.
+  - Borrar un borrador → `delete`.
+- **PDF:** se descarga con el folio, el propietario (el del contrato de administración vigente o el de la propiedad), las líneas y el total.
+
+La suite `supabase/tests/rentas_notas_cobro/run.sh` tiene 28 comprobaciones y ocho mutantes.

@@ -9,6 +9,7 @@ import {
   CARGO_GASTO_LABEL, CATEGORIA_GASTO_LABEL, claveReserva, etiquetaComisionPct, nombreMes, tieneDesglose, totalesDesglose, type ResumenMes,
 } from '../../../domain/rentas/finanzas'
 import { noches } from '../../../domain/rentas/logica'
+import { nombrePais } from '../../../domain/shared/paises'
 import { formatCurrency, formatFechaCalendario, hoyLocalISO } from '../../../lib/format'
 
 export interface DatosEstadoMensual {
@@ -59,6 +60,9 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
       ['Personas recibidas', String(r.personas)],
       ['Personas por estadía', r.personasPromedio === null ? '—' : String(r.personasPromedio)],
       ...(r.cancelaciones > 0 ? [['Cancelaciones', String(r.cancelaciones)]] : []),
+      // Estadías por país (sin bandera: las fuentes estándar del PDF no tienen emoji).
+      ...(r.porPais.length > 0 ? [['Estadías por país', ''] as [string, string]] : []),
+      ...r.porPais.map(x => [`   ${x.pais ? nombrePais(x.pais) : 'Sin país registrado'}`, String(x.estadias)] as [string, string]),
     ] as [string, string][],
   }
 

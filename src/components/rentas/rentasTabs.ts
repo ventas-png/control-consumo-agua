@@ -2,7 +2,7 @@
 // y un módulo con su permiso; el Panel vive en `/rentas`.
 import type { AppSection } from '../../types'
 
-export type RentasTab = 'panel' | 'propiedades' | 'reservas' | 'contratos' | 'inventario' | 'finanzas'
+export type RentasTab = 'panel' | 'propiedades' | 'reservas' | 'contratos' | 'inventario' | 'finanzas' | 'comisiones'
 
 export const RENTAS_TABS: readonly { id: RentasTab; label: string; icon: string; modulo: AppSection }[] = [
   { id: 'panel',       label: 'Panel',       icon: '📊', modulo: 'rentas_panel' },
@@ -11,6 +11,8 @@ export const RENTAS_TABS: readonly { id: RentasTab; label: string; icon: string;
   { id: 'contratos',   label: 'Contratos',   icon: '📝', modulo: 'rentas_contratos' },
   { id: 'inventario',  label: 'Inventario',  icon: '🛋️', modulo: 'rentas_inventario' },
   { id: 'finanzas',    label: 'Finanzas',    icon: '💵', modulo: 'rentas_finanzas' },
+  // Notas de cobro al propietario: mismos permisos que Finanzas.
+  { id: 'comisiones',  label: 'Comisiones',  icon: '🧾', modulo: 'rentas_finanzas' },
 ]
 
 export function rentasTabToPath(tab: RentasTab): string {
