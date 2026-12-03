@@ -42,6 +42,7 @@ interface Form {
   habitaciones: string; banos: string; capacidad: string; area_m2: string
   tarifa_base: string; comision_pct: string; notas: string
   hora_check_in: string; hora_check_out: string
+  tarifa_limpieza: string
 }
 
 const txt = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -58,6 +59,7 @@ function formDe(p?: PropiedadRenta): Form {
     habitaciones: txt(p?.habitaciones), banos: txt(p?.banos), capacidad: txt(p?.capacidad), area_m2: txt(p?.area_m2),
     tarifa_base: txt(p?.tarifa_base), comision_pct: txt(p?.comision_pct), notas: txt(p?.notas),
     hora_check_in: txt(p?.hora_check_in).slice(0, 5), hora_check_out: txt(p?.hora_check_out).slice(0, 5),
+    tarifa_limpieza: txt(p?.tarifa_limpieza),
   }
 }
 
@@ -126,9 +128,10 @@ export default function PropiedadesTab({
     const numeros = {
       habitaciones: numeroONulo(form.habitaciones), banos: numeroONulo(form.banos), capacidad: numeroONulo(form.capacidad),
       area_m2: numeroONulo(form.area_m2), tarifa_base: numeroONulo(form.tarifa_base), comision_pct: numeroONulo(form.comision_pct),
+      tarifa_limpieza: numeroONulo(form.tarifa_limpieza),
     }
     if (Object.values(numeros).some(n => n === undefined)) {
-      notify({ variant: 'error', title: 'Revisa los números', text: 'Habitaciones, baños, capacidad, área, tarifa y comisión deben ser números positivos.' })
+      notify({ variant: 'error', title: 'Revisa los números', text: 'Habitaciones, baños, capacidad, área, tarifa, comisión y precio de limpieza deben ser números positivos.' })
       return
     }
     if (typeof numeros.comision_pct === 'number' && numeros.comision_pct > 100) {
@@ -152,6 +155,8 @@ export default function PropiedadesTab({
       // El horario de check-in/out sólo aplica a corto plazo.
       hora_check_in: form.tipo_renta === 'corto_plazo' ? nulo(form.hora_check_in) : null,
       hora_check_out: form.tipo_renta === 'corto_plazo' ? nulo(form.hora_check_out) : null,
+      // La limpieza de salida sólo aplica a corto plazo.
+      tarifa_limpieza: form.tipo_renta === 'corto_plazo' ? numeros.tarifa_limpieza as number | null : null,
       notas: nulo(form.notas),
     }
     try {
@@ -409,6 +414,12 @@ export default function PropiedadesTab({
                   <HoraSelect id="rp-checkout" label="Hora de check-out" value={form.hora_check_out} onChange={v => set('hora_check_out', v)} style={campo} />
                 </div>
                 <p style={{ ...tenue, margin: 0, gridColumn: '1 / -1' }}>Se preseleccionan como hora estimada de llegada y de salida al registrar una reserva.</p>
+                <div>
+                  <label htmlFor="rp-limpieza" style={etiqueta}>Precio de limpieza de salida</label>
+                  <input id="rp-limpieza" type="text" inputMode="decimal" value={form.tarifa_limpieza} onChange={e => set('tarifa_limpieza', e.target.value)} style={campo}
+                    aria-describedby="rp-limpieza-ayuda" />
+                  <div id="rp-limpieza-ayuda" style={{ ...tenue, fontSize: '0.8rem' }}>En Comisiones se propone una limpieza por cada salida del mes con este precio.</div>
+                </div>
               </div>
             )}
             <div style={rejilla(200)}>
