@@ -242,6 +242,11 @@ export interface ResumenMes {
   personas: number
   /** Personas por estadía; null sin estadías. */
   personasPromedio: number | null
+  /**
+   * Estadías del mes por país de procedencia del huésped (código ISO; null =
+   * sin país registrado), de la que más tiene a la que menos. Suman `estadias`.
+   */
+  porPais: { pais: string | null; estadias: number }[]
   /** Suma del mes por concepto (sin signo), en el orden de los conceptos. */
   porConcepto: { concepto: ConceptoRenta; total: number }[]
   totalHuesped: number
@@ -343,6 +348,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
   const otras = new Set<string>()
   const totalPorConcepto = new Map<string, number>()
   let noches = 0, estadias = 0, personas = 0, sinDesglose = 0
+  const paises = new Map<string | null, number>()
   let totalHuesped = 0, acreditadoReservas = 0, base = 0
   // La comisión se calcula partida por partida, cada una con el % que regía en su fecha.
   let comisionBruta = 0
@@ -373,6 +379,8 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     if (r.fecha_entrada.slice(0, 7) !== mes) continue
     estadias += 1
     personas += r.num_huespedes
+    const pais = r.huesped_pais || null
+    paises.set(pais, (paises.get(pais) ?? 0) + 1)
     const importes = liquidaciones.get(claveReserva(r))?.importes
     // La estadía cuenta (ocupación, personas); su dinero sólo si está en la moneda del resumen.
     const suMoneda = monedaDeReserva(r, liquidaciones)
@@ -432,6 +440,9 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     ocupacionPct: Math.round((nochesOcupadas / dias) * 100),
     estadias, personas,
     personasPromedio: estadias > 0 ? Math.round((personas / estadias) * 10) / 10 : null,
+    // Más estadías primero; a igualdad, por código, y «sin país» al final.
+    porPais: [...paises].map(([pais, n]) => ({ pais, estadias: n }))
+      .sort((a, b) => b.estadias - a.estadias || (a.pais === null ? 1 : b.pais === null ? -1 : a.pais.localeCompare(b.pais))),
     porConcepto: conceptos
       .filter(c => totalPorConcepto.has(c.id) || c.activo)
       .map(c => ({ concepto: c, total: r2(totalPorConcepto.get(c.id) ?? 0) })),

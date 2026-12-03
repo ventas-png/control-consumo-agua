@@ -1,5 +1,7 @@
+import { Fragment } from 'react'
 import type { ResumenMes } from '../../../domain/rentas/finanzas'
 import { formatCurrency } from '../../../lib/format'
+import { etiquetaPais } from '../../../domain/shared/paises'
 import { tenue } from '../ui'
 
 const tarjeta = {
@@ -30,6 +32,19 @@ export function OcupacionMes({ r }: { r: ResumenMes }) {
         <dt style={tenue}>Personas recibidas</dt><dd style={{ margin: 0, textAlign: 'right' }}>{r.personas}</dd>
         <dt style={tenue}>Personas por estadía</dt><dd style={{ margin: 0, textAlign: 'right' }}>{r.personasPromedio ?? '—'}</dd>
       </dl>
+      {r.porPais.length > 0 && (
+        <>
+          <h4 style={{ margin: '0.9rem 0 0.35rem', fontSize: '13px' }}>Estadías por país</h4>
+          <dl aria-label="Estadías por país" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 1rem', margin: 0, fontSize: '13px' }}>
+            {r.porPais.map(x => (
+              <Fragment key={x.pais ?? 'sin-pais'}>
+                <dt style={tenue}>{x.pais ? etiquetaPais(x.pais) : 'Sin país registrado'}</dt>
+                <dd style={{ margin: 0, textAlign: 'right' }}>{x.estadias}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </>
+      )}
     </section>
   )
 }
