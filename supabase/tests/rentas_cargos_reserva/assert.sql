@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Invariantes de 20261231002300_rentas_cargos_reserva (+ 002400 reconocido), COMO cada persona.
+-- Invariantes de 20261231002400_rentas_cargos_reserva (+ 002500 reconocido), COMO cada persona.
 --   A · catálogo: tabla con RLS, policies, triggers, ACL
 --   C · coherencia: la reserva es de la propiedad; categoría según el tipo; forma
 --   E · estados: cobrado exige fecha y monto; lo cobrado no se borra
@@ -121,7 +121,7 @@ BEGIN
     AND hkt.afectadas(format('DELETE FROM public.rentas_cargos_reserva WHERE id = %L', hkt.cg(3))) = 1);
 END $$;
 
--- ── J · reconocido y justificación (20261231002400) ─────────────────────────
+-- ── J · reconocido y justificación (20261231002500) ─────────────────────────
 DO $$
 DECLARE
   upd text := 'UPDATE public.rentas_cargos_reserva SET monto_reconocido = %s, justificacion = %L WHERE id = %L';

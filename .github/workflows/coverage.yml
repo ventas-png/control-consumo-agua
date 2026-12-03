@@ -1257,7 +1257,7 @@ jobs:
           PGPORT_TEST: 55802
         run: supabase/tests/rentas_notas_cobro/run.sh
 
-      # 20261231002300: CARGOS DE UNA RESERVA (adicionales por cobrar y reclamos
+      # 20261231002400: CARGOS DE UNA RESERVA (adicionales por cobrar y reclamos
       # por daños o faltantes). La reserva es de la propiedad (rentas_reservas o
       # reservas_str de su unidad), categoría según el tipo, cobrado exige fecha y
       # monto, lo cobrado no se borra; RLS: Reservas registra, Finanzas también ve

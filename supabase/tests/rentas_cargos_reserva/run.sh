@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
-# Verificación EJECUTABLE de 20261231002300_rentas_cargos_reserva
-# y 20261231002400_rentas_cargos_reconocido.
+# Verificación EJECUTABLE de 20261231002400_rentas_cargos_reserva
+# y 20261231002500_rentas_cargos_reconocido.
 #
 # QUÉ HACE
 #   1 · fixture   el de rentas_modulo (esquema mínimo de Supabase con Storage,
@@ -25,8 +25,8 @@ STRI="$RAIZ/supabase/tests/str_importacion"
 MIGS="$RAIZ/supabase/migrations"
 RENTAS="$MIGS/20261125000000_rentas_modulo.sql"
 FINANZAS="$MIGS/20261128000000_rentas_finanzas.sql"
-NUESTRA="$MIGS/20261231002300_rentas_cargos_reserva.sql"
-SEGUNDA="$MIGS/20261231002400_rentas_cargos_reconocido.sql"
+NUESTRA="$MIGS/20261231002400_rentas_cargos_reserva.sql"
+SEGUNDA="$MIGS/20261231002500_rentas_cargos_reconocido.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
 export PATH

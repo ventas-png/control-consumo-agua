@@ -6,7 +6,7 @@
 -- evaluación. Hay que poder anotar cuánto se reconoció y por qué ese monto,
 -- antes (y aparte) de registrar el cobro.
 --
--- QUÉ AGREGA a `rentas_cargos_reserva` (20261231002300):
+-- QUÉ AGREGA a `rentas_cargos_reserva` (20261231002400):
 --   monto_reconocido  lo que la contraparte aceptó pagar: entre 0 y `monto`
 --                     (lo reclamado); NULL = todavía sin respuesta
 --   justificacion     por qué se reconoció ese monto; OBLIGATORIA cuando se
