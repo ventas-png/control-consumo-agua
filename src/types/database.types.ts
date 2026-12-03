@@ -19572,9 +19572,11 @@ export type Database = {
           estado: string
           fecha: string
           id: string
+          justificacion: string | null
           moneda: string
           monto: number
           monto_cobrado: number | null
+          monto_reconocido: number | null
           notas: string | null
           propiedad_id: string
           referencia: string | null
@@ -19594,9 +19596,11 @@ export type Database = {
           estado?: string
           fecha: string
           id?: string
+          justificacion?: string | null
           moneda?: string
           monto: number
           monto_cobrado?: number | null
+          monto_reconocido?: number | null
           notas?: string | null
           propiedad_id: string
           referencia?: string | null
@@ -19616,9 +19620,11 @@ export type Database = {
           estado?: string
           fecha?: string
           id?: string
+          justificacion?: string | null
           moneda?: string
           monto?: number
           monto_cobrado?: number | null
+          monto_reconocido?: number | null
           notas?: string | null
           propiedad_id?: string
           referencia?: string | null

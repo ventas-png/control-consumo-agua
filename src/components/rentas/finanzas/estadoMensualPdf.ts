@@ -127,7 +127,11 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
       .map(({ cargo, reserva }) => [
         formatFechaCalendario(cargo.cobrado_en ?? cargo.fecha),
         `${TIPO_CARGO_LABEL[cargo.tipo]} · ${CATEGORIA_CARGO_LABEL[cargo.categoria]}`,
-        cargo.descripcion,
+        // Un reclamo cobrado por menos de lo reclamado explica al propietario cuánto se reconoció y por qué.
+        cargo.tipo === 'reclamo' && cargo.monto_reconocido !== null && Number(cargo.monto_reconocido) < Number(cargo.monto)
+          ? `${cargo.descripcion}\nReclamado ${$(Number(cargo.monto))}, reconocido ${$(Number(cargo.monto_reconocido))}`
+            + (cargo.justificacion ? `: ${cargo.justificacion}` : '')
+          : cargo.descripcion,
         reserva ? etiquetaReserva(reserva) : '—',
         $(Number(cargo.monto_cobrado ?? 0)),
       ]),

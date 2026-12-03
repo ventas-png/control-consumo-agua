@@ -66,9 +66,17 @@ export function sumarPorMoneda(items: readonly { moneda: string; monto: number }
     .sort((a, b) => b.total - a.total || a.moneda.localeCompare(b.moneda))
 }
 
-/** Lo que queda por cobrar (pendiente o en proceso), por moneda. */
+/** Lo que se espera cobrar de un cargo: lo reconocido si ya hubo respuesta; si no, lo reclamado. */
+export const montoPorCobrar = (c: Pick<CargoReservaRenta, 'monto' | 'monto_reconocido'>): number =>
+  Number(c.monto_reconocido ?? c.monto)
+
+/** Se reconoció menos de lo reclamado. */
+export const reconocidoParcial = (c: Pick<CargoReservaRenta, 'monto' | 'monto_reconocido'>): boolean =>
+  c.monto_reconocido !== null && Number(c.monto_reconocido) < Number(c.monto)
+
+/** Lo que queda por cobrar (pendiente o en proceso), por moneda: lo reconocido si lo hay. */
 export function pendientePorMoneda(cargos: readonly CargoReservaRenta[]): { moneda: string; total: number; cantidad: number }[] {
-  return sumarPorMoneda(cargos.filter(cargoAbierto))
+  return sumarPorMoneda(cargos.filter(cargoAbierto).map(c => ({ moneda: c.moneda, monto: montoPorCobrar(c) })))
 }
 
 /** Lo cobrado en el mes (por su fecha de cobro), por moneda. */
@@ -94,6 +102,10 @@ export interface CargoForm {
   monto: string
   moneda: string
   comisionable: boolean
+  /** Lo que la contraparte reconoció (vacío = sin respuesta todavía). Sólo reclamos. */
+  reconocido: string
+  /** Por qué ese monto; obligatoria si se reconoce menos de lo reclamado. */
+  justificacion: string
   referencia: string
   notas: string
 }
@@ -113,12 +125,26 @@ export function cargoDeFormulario(f: CargoForm, reservas: readonly ReservaUnific
   const monto = numero(f.monto)
   if (!Number.isFinite(monto) || monto <= 0) return { ok: false, error: 'El monto debe ser mayor que 0.' }
   if (!/^[A-Z]{3}$/.test(f.moneda)) return { ok: false, error: 'Elige la moneda.' }
+  let monto_reconocido: number | null = null
+  let justificacion: string | null = null
+  if (f.tipo === 'reclamo' && f.reconocido.trim() !== '') {
+    const rec = numero(f.reconocido)
+    if (!Number.isFinite(rec) || rec < 0) return { ok: false, error: 'El monto reconocido no puede ser negativo.' }
+    monto_reconocido = r2(rec)
+    if (monto_reconocido > r2(monto)) return { ok: false, error: 'Lo reconocido no puede ser mayor que lo reclamado.' }
+    justificacion = f.justificacion.trim() || null
+    if (justificacion && justificacion.length > 1000) return { ok: false, error: 'La justificación es muy larga (máximo 1000 caracteres).' }
+    if (monto_reconocido < r2(monto) && !justificacion) {
+      return { ok: false, error: 'Explica por qué se reconoció menos de lo reclamado.' }
+    }
+  }
   return {
     ok: true,
     datos: {
       propiedad_id: f.propiedad_id, ...columnasDeReserva(reserva),
       tipo: f.tipo, categoria: f.categoria, descripcion, fecha: f.fecha, monto: r2(monto), moneda: f.moneda,
       comisionable: f.comisionable,
+      monto_reconocido, justificacion,
       referencia: f.referencia.trim().slice(0, 100) || null,
       notas: f.notas.trim().slice(0, 2000) || null,
     },

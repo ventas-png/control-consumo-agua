@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
-# Verificación EJECUTABLE de 20261231002300_rentas_cargos_reserva.
+# Verificación EJECUTABLE de 20261231002300_rentas_cargos_reserva
+# y 20261231002400_rentas_cargos_reconocido.
 #
 # QUÉ HACE
 #   1 · fixture   el de rentas_modulo (esquema mínimo de Supabase con Storage,
 #                 RBAC real, unidades, catálogo de permisos)
 #   2 · datos     padrón de rentas_modulo + la cuenta de plataforma y ayudas
-#   3 · migra     20261125000000 (rentas) y la nuestra DOS veces → idempotente
+#   3 · migra     20261125000000 (rentas) y las nuestras DOS veces → idempotente
 #   4 · invariantes  assert.sql (A, C, E, R), como cada persona
 #   5 · mutantes  copias de la migración, cada una sin una compuerta: la suite DEBE fallar
 #
@@ -25,6 +26,7 @@ MIGS="$RAIZ/supabase/migrations"
 RENTAS="$MIGS/20261125000000_rentas_modulo.sql"
 FINANZAS="$MIGS/20261128000000_rentas_finanzas.sql"
 NUESTRA="$MIGS/20261231002300_rentas_cargos_reserva.sql"
+SEGUNDA="$MIGS/20261231002400_rentas_cargos_reconocido.sql"
 
 for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
 export PATH
@@ -56,7 +58,7 @@ sleep 2
 
 export PGHOST="$SOCK" PGPORT="$PUERTO" PGUSER=postgres
 psql -q -d postgres -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;" >/dev/null
-BASES=(rcr rcrm1 rcrm2 rcrm3 rcrm4 rcrm5 rcrm6 rcrm7 rcrm8)
+BASES=(rcr rcrm1 rcrm2 rcrm3 rcrm4 rcrm5 rcrm6 rcrm7 rcrm8 rcrm9 rcrm10)
 for db in "${BASES[@]}"; do psql -q -d postgres -c "CREATE DATABASE $db" >/dev/null; done
 
 aplicar() { PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$2" >/dev/null; }
@@ -77,12 +79,13 @@ datos() {
 \i ../rentas_modulo/datos.sql
 SQL
 }
-preparar() {   # $1 = base · $2 = archivo de migración
+preparar() {   # $1 = base · $2 = la de cargos · $3 = la del reconocido
   fixture "$1"
   datos "$1"
   aplicar "$1" "$RENTAS"
   aplicar "$1" "$FINANZAS"
   aplicar "$1" "$2"
+  aplicar "$1" "$3"
 }
 
 echo "── 1/5 · fixture (rentas_modulo: Storage mínimo + RBAC real + unidades) ──"
@@ -97,8 +100,10 @@ echo "── 3/5 · rentas_modulo y la migración, DOS veces ──────�
 aplicar rcr "$RENTAS"
 aplicar rcr "$FINANZAS"
 aplicar rcr "$NUESTRA"
+aplicar rcr "$SEGUNDA"
 H1=$(huella rcr)
 aplicar rcr "$NUESTRA"
+aplicar rcr "$SEGUNDA"
 H2=$(huella rcr)
 [ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración cambió el catálogo ($H1 ≠ $H2)"; exit 1; }
 echo "  OK    idempotente: la huella del catálogo no cambia al re-aplicar"
@@ -116,16 +121,17 @@ TOTAL=$(echo "$SALIDA" | grep -c "NOTICE:  OK")
 echo "  OK    $TOTAL comprobaciones"
 
 echo "── 5/5 · mutantes: sin cada compuerta, la suite debe fallar ────────────"
-mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo
-  grep -qF -- "$3" "$NUESTRA" || { echo "❌ el mutante «$2» no encuentra su línea en la migración: $3"; exit 1; }
-  python3 - "$NUESTRA" "$MUT" "$3" "$4" <<'PY'
+mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo · $5 = migración (NUESTRA)
+  local ORIG="${5:-$NUESTRA}"
+  grep -qF -- "$3" "$ORIG" || { echo "❌ el mutante «$2» no encuentra su línea en la migración: $3"; exit 1; }
+  python3 - "$ORIG" "$MUT" "$3" "$4" <<'PY'
 import sys
 src, dst, pat, rep = sys.argv[1:5]
 s = open(src, encoding='utf-8').read()
 assert s.count(pat) == 1, f'el patrón aparece {s.count(pat)} veces'
 open(dst, 'w', encoding='utf-8').write(s.replace(pat, rep, 1))
 PY
-  preparar "$1" "$MUT"
+  if [ "$ORIG" = "$NUESTRA" ]; then preparar "$1" "$MUT" "$SEGUNDA"; else preparar "$1" "$NUESTRA" "$MUT"; fi
   if psql -q -v ON_ERROR_STOP=1 -d "$1" -f "$AQUI/assert.sql" >/dev/null 2>&1; then
     echo "❌ el mutante «$2» pasó la suite: la regla no está probada"; exit 1
   fi
@@ -139,6 +145,8 @@ mutante rcrm5 "lo cobrado no se borra"              "  USING (estado <> 'cobrado
 mutante rcrm6 "permiso de Reservas para crear"      "              AND (SELECT COALESCE(public.user_has_permission('rentas.reservas.create'), false)));"   "              );"
 mutante rcrm7 "reserva STR de la unidad"            "                         AND s.unidad_id = v_prop.unidad_id) THEN"   "                         ) THEN"
 mutante rcrm8 "Finanzas edita (marca cobrado)"     "           OR ((SELECT COALESCE(public.user_has_permission('rentas.finanzas.view'), false))"   "           OR (false"
+mutante rcrm9 "reconocido ≤ reclamado"              "    OR (monto_reconocido >= 0 AND monto_reconocido <= monto"   "    OR (monto_reconocido >= 0"   "$SEGUNDA"
+mutante rcrm10 "justificación si se reconoce menos" "        AND (monto_reconocido = monto OR btrim(coalesce(justificacion, '')) <> ''))"   "        )"   "$SEGUNDA"
 
 echo
-echo "✅ rentas_cargos_reserva: adicionales y reclamos ligados a una reserva de la propiedad, cobrado con fecha y monto, RLS de Reservas/Finanzas"
+echo "✅ rentas_cargos_reserva: adicionales y reclamos ligados a una reserva de la propiedad, reconocido con justificación, cobrado con fecha y monto, RLS de Reservas/Finanzas"

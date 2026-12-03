@@ -1,8 +1,9 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Invariantes de 20261231002300_rentas_cargos_reserva, ejercidas COMO cada persona.
+-- Invariantes de 20261231002300_rentas_cargos_reserva (+ 002400 reconocido), COMO cada persona.
 --   A · catálogo: tabla con RLS, policies, triggers, ACL
 --   C · coherencia: la reserva es de la propiedad; categoría según el tipo; forma
 --   E · estados: cobrado exige fecha y monto; lo cobrado no se borra
+--   J · reconocido ≤ reclamado; justificación si se reconoce menos
 --   R · RLS: Reservas registra; Finanzas ve y marca cobrado; otros no
 -- Personas: 1 dueña · 3 «Rentas completo» · 6 «Rentas solo ver» · 13 «Finanzas
 --   editar» (se crea aquí) · 5 sin permisos · 7 admin de B
@@ -118,6 +119,29 @@ BEGIN
   PERFORM hkt.ok('E5 descartado, y lo no cobrado sí se borra',
     (hkt.cargo(hkt.cg(3))).estado = 'descartado'
     AND hkt.afectadas(format('DELETE FROM public.rentas_cargos_reserva WHERE id = %L', hkt.cg(3))) = 1);
+END $$;
+
+-- ── J · reconocido y justificación (20261231002400) ─────────────────────────
+DO $$
+DECLARE
+  upd text := 'UPDATE public.rentas_cargos_reserva SET monto_reconocido = %s, justificacion = %L WHERE id = %L';
+BEGIN
+  PERFORM hkt.como(hkt.uid(3));
+  PERFORM hkt.ok('J1 reconocer más de lo reclamado, o negativo → 23514',
+    hkt.estado_de(format(upd, 81, 'x', hkt.cg(2))) = '23514'
+    AND hkt.estado_de(format(upd, -1, 'x', hkt.cg(2))) = '23514');
+  PERFORM hkt.ok('J2 reconocer menos sin justificación (o en blanco) → 23514',
+    hkt.estado_de(format(upd, 60, NULL, hkt.cg(2))) = '23514'
+    AND hkt.estado_de(format(upd, 60, '   ', hkt.cg(2))) = '23514');
+  UPDATE public.rentas_cargos_reserva SET monto_reconocido = 60,
+    justificacion = 'Airbnb reconoce el 75 %: depreciación de la lámpara' WHERE id = hkt.cg(2);
+  PERFORM hkt.ok('J3 reconocer menos con justificación; el 100 % no la exige',
+    (hkt.cargo(hkt.cg(2))).monto_reconocido = 60
+    AND hkt.afectadas(format(upd, 80, NULL, hkt.cg(2))) = 1);
+  UPDATE public.rentas_cargos_reserva SET monto_reconocido = 60,
+    justificacion = 'Airbnb reconoce el 75 %: depreciación de la lámpara' WHERE id = hkt.cg(2);
+  PERFORM hkt.ok('J4 bajar lo reclamado por debajo de lo reconocido → 23514',
+    hkt.estado_de(format('UPDATE public.rentas_cargos_reserva SET monto = 50 WHERE id = %L', hkt.cg(2))) = '23514');
 END $$;
 
 -- ── R · RLS ─────────────────────────────────────────────────────────────────

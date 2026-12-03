@@ -39,7 +39,7 @@ const liquidaciones = new Map<string, LiquidacionRenta>([
 const cargo = (id: string, extra: Partial<CargoReservaRenta> = {}): CargoReservaRenta => ({
   id, company_id: 'c1', propiedad_id: 'p1', reserva_id: '1', reserva_str_id: null, tipo: 'adicional', categoria: 'early_checkin',
   descripcion: `Cargo ${id}`, fecha: '2026-11-03', monto: 25, moneda: 'USD', estado: 'pendiente', cobrado_en: null, monto_cobrado: null,
-  comisionable: true, referencia: null, notas: null, created_at: '', updated_at: '', ...extra,
+  monto_reconocido: null, justificacion: null, comisionable: true, referencia: null, notas: null, created_at: '', updated_at: '', ...extra,
 })
 const todos = { ver: true, crear: true, editar: true, eliminar: true }
 
@@ -88,6 +88,30 @@ describe('la lista', () => {
 })
 
 describe('acciones', () => {
+  it('un reclamo reconocido en parte muestra lo reconocido y el cobro lo propone', async () => {
+    montar([cargo('b', { tipo: 'reclamo', categoria: 'danio', monto: 80, monto_reconocido: 60, justificacion: 'Depreciación 25 %' })])
+    expect(screen.getByText(/Reconocido .*60\.00/)).toBeTruthy()
+    expect(screen.getByText('Justificación: Depreciación 25 %')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar cobrado: Cargo b' }))
+    const dialogo = within(screen.getByRole('dialog'))
+    expect((dialogo.getByLabelText('Monto cobrado (USD) *') as HTMLInputElement).value).toBe('60')
+  })
+
+  it('editar un reclamo: reconocer menos exige justificación', async () => {
+    montar([cargo('b', { tipo: 'reclamo', categoria: 'danio', monto: 80, estado: 'en_proceso' })])
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const dialogo = within(screen.getByRole('dialog'))
+    fireEvent.change(dialogo.getByLabelText('Monto reconocido (USD)'), { target: { value: '50' } })
+    fireEvent.click(dialogo.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.notify).toHaveBeenCalledWith({ variant: 'error', title: 'Explica por qué se reconoció menos de lo reclamado.' }))
+    expect(h.actualizar).not.toHaveBeenCalled()
+    fireEvent.change(dialogo.getByLabelText(/Justificación del monto reconocido/), { target: { value: 'Airbnb paga la mitad más envío' } })
+    fireEvent.click(dialogo.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.actualizar).toHaveBeenCalledWith({
+      id: 'b', patch: expect.objectContaining({ monto_reconocido: 50, justificacion: 'Airbnb paga la mitad más envío', estado: 'en_proceso' }),
+    }))
+  })
+
   it('marcar cobrado guarda la fecha y lo cobrado (puede ser menos de lo reclamado)', async () => {
     montar([cargo('b', { tipo: 'reclamo', categoria: 'danio', monto: 80 })])
     fireEvent.click(screen.getByRole('button', { name: 'Marcar cobrado: Cargo b' }))
@@ -129,6 +153,7 @@ describe('acciones', () => {
     await waitFor(() => expect(h.crear).toHaveBeenCalledWith({
       company_id: 'c1', propiedad_id: 'p2', reserva_id: '2', reserva_str_id: null, tipo: 'reclamo', categoria: 'faltante',
       descripcion: 'Faltan dos toallas', fecha: '2026-12-15', monto: 150, moneda: 'GTQ', comisionable: false,
+      monto_reconocido: null, justificacion: null,
       referencia: null, notas: null, estado: 'pendiente', cobrado_en: null, monto_cobrado: null,
     }))
   })

@@ -5,7 +5,8 @@ import type {
 } from '../../../types'
 import {
   CATEGORIAS_CARGO, CATEGORIA_CARGO_LABEL, TIPOS_CARGO, TIPO_CARGO_LABEL, cargoAbierto, cargoDeFormulario, claveReservaDeCargo,
-  cobradoEnMes, cobroDeFormulario, comisionablePorDefecto, etiquetaEstadoCargo, etiquetaReserva, pendientePorMoneda, type CargoForm,
+  cobradoEnMes, cobroDeFormulario, comisionablePorDefecto, etiquetaEstadoCargo, etiquetaReserva, montoPorCobrar, pendientePorMoneda, reconocidoParcial,
+  type CargoForm,
 } from '../../../domain/rentas/cargos'
 import { MONEDA_DEFECTO, monedaDeReserva } from '../../../domain/rentas/finanzas'
 import { mensajeErrorRentas } from '../../../domain/rentas/logica'
@@ -60,6 +61,12 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
   const [cobro, setCobro] = useState({ fecha: hoy, monto: '' })
   const { crear, actualizar, eliminar } = useCargosReservaMutations(companyId)
   const guardando = crear.isPending || actualizar.isPending
+  // El monto reconocido es menor que lo reclamado: la justificación pasa a ser obligatoria.
+  const parcialEnForm = (() => {
+    if (!form || form.reconocido.trim() === '') return false
+    const n = (t: string) => Number(t.replace(/,/g, ''))
+    return n(form.reconocido) < n(form.monto)
+  })()
 
   const propiedadPorId = useMemo(() => new Map(propiedades.map(p => [p.id, p])), [propiedades])
   const reservaPorClave = useMemo(() => new Map(reservas.map(r => [`${r.origen}:${r.id}`, r])), [reservas])
@@ -91,12 +98,14 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
       const prop = propiedadId || (propiedades.length === 1 ? propiedades[0].id : '')
       setForm({
         propiedad_id: prop, reserva: '', tipo: 'adicional', categoria: 'limpieza', descripcion: '', fecha: hoy, monto: '',
-        moneda: MONEDA_DEFECTO, comisionable: comisionablePorDefecto('adicional'), referencia: '', notas: '', estado: 'pendiente',
+        moneda: MONEDA_DEFECTO, comisionable: comisionablePorDefecto('adicional'), reconocido: '', justificacion: '',
+        referencia: '', notas: '', estado: 'pendiente',
       })
     } else {
       setForm({
         propiedad_id: c.propiedad_id, reserva: claveReservaDeCargo(c), tipo: c.tipo, categoria: c.categoria, descripcion: c.descripcion,
         fecha: c.fecha, monto: String(c.monto), moneda: c.moneda, comisionable: c.comisionable,
+        reconocido: c.monto_reconocido === null ? '' : String(c.monto_reconocido), justificacion: c.justificacion ?? '',
         referencia: c.referencia ?? '', notas: c.notas ?? '', estado: c.estado,
       })
     }
@@ -136,7 +145,7 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
     }
   }
 
-  const abrirCobro = (c: CargoReservaRenta) => { setCobro({ fecha: hoy, monto: String(c.monto) }); setCobrando(c) }
+  const abrirCobro = (c: CargoReservaRenta) => { setCobro({ fecha: hoy, monto: String(montoPorCobrar(c)) }); setCobrando(c) }
   const registrarCobro = async () => {
     if (!cobrando || actualizar.isPending) return
     const v = cobroDeFormulario(cobro)
@@ -247,6 +256,9 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
                         {[`${TIPO_CARGO_LABEL[c.tipo]} · ${CATEGORIA_CARGO_LABEL[c.categoria]}`, c.referencia ? `Ref. ${c.referencia}` : null,
                           c.comisionable ? 'lleva comisión' : 'sin comisión'].filter(Boolean).join(' · ')}
                       </div>
+                      {c.justificacion && (
+                        <div style={{ ...tenue, marginTop: '0.2rem' }}>Justificación: {c.justificacion}</div>
+                      )}
                       {c.notas && <div style={{ ...tenue, marginTop: '0.2rem' }}>{c.notas}</div>}
                     </div></td>
                     <td data-label="Reserva" style={td}><div>
@@ -255,6 +267,9 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
                     </div></td>
                     <td data-label="Monto" style={{ ...td, ...num }}><div>
                       <div>{formatCurrency(c.monto, c.moneda)}</div>
+                      {c.monto_reconocido !== null && reconocidoParcial(c) && (
+                        <div style={tenue}>Reconocido {formatCurrency(c.monto_reconocido, c.moneda)}</div>
+                      )}
                       {c.estado === 'cobrado' && c.monto_cobrado !== null && (
                         <div style={tenue}>
                           Cobrado {formatCurrency(c.monto_cobrado, c.moneda)}{c.cobrado_en ? ` el ${formatFechaCalendario(c.cobrado_en)}` : ''}
@@ -359,6 +374,22 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
                   placeholder="N.º de caso, recibo…" />
               </div>
             </div>
+            {form.tipo === 'reclamo' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ maxWidth: '220px' }}>
+                  <label htmlFor="rcg-reconocido" style={etiqueta}>Monto reconocido ({form.moneda})</label>
+                  <input id="rcg-reconocido" type="text" inputMode="decimal" value={form.reconocido}
+                    onChange={e => set('reconocido', e.target.value)} style={campo} placeholder="Sin respuesta todavía" />
+                </div>
+                <div>
+                  <label htmlFor="rcg-justificacion" style={etiqueta}>
+                    Justificación del monto reconocido{parcialEnForm ? ' *' : ''}
+                  </label>
+                  <textarea id="rcg-justificacion" value={form.justificacion} onChange={e => set('justificacion', e.target.value)} rows={2}
+                    style={campo} maxLength={1000} placeholder="Ej.: la plataforma reconoce el 75 % por la depreciación del artículo" />
+                </div>
+              </div>
+            )}
             {editando !== 'nuevo' && editando.estado !== 'cobrado' && (
               <div>
                 <label htmlFor="rcg-estado" style={etiqueta}>Estado</label>
@@ -390,8 +421,11 @@ export default function CargosTab({ propiedades, proyectos, reservas, liquidacio
           </>}>
           <form id="rentas-cobro-form" onSubmit={e => { e.preventDefault(); void registrarCobro() }} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
             <p style={{ margin: 0, fontSize: '14px' }}>
-              {cobrando.descripcion} — {cobrando.tipo === 'reclamo' ? 'reclamado' : 'por cobrar'} {formatCurrency(cobrando.monto, cobrando.moneda)}.
+              {cobrando.descripcion} — {cobrando.tipo === 'reclamo' ? 'reclamado' : 'por cobrar'} {formatCurrency(cobrando.monto, cobrando.moneda)}
+              {cobrando.monto_reconocido !== null && reconocidoParcial(cobrando)
+                ? `; reconocido ${formatCurrency(cobrando.monto_reconocido, cobrando.moneda)}.` : '.'}
             </p>
+            {cobrando.justificacion && <p style={{ ...tenue, margin: 0 }}>Justificación: {cobrando.justificacion}</p>}
             <div style={rejilla(150)}>
               <div>
                 <label htmlFor="rcg-cobro-fecha" style={etiqueta}>Fecha de cobro *</label>

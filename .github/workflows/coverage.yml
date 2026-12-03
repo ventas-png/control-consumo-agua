@@ -1261,7 +1261,8 @@ jobs:
       # por daños o faltantes). La reserva es de la propiedad (rentas_reservas o
       # reservas_str de su unidad), categoría según el tipo, cobrado exige fecha y
       # monto, lo cobrado no se borra; RLS: Reservas registra, Finanzas también ve
-      # y marca cobrado. CONTROL NEGATIVO: ocho mutantes.
+      # y marca cobrado; reconocido ≤ reclamado y con justificación si es menos.
+      # CONTROL NEGATIVO: diez mutantes.
       - name: Rentas — cargos de una reserva (adicionales y reclamos)
         env:
           PGBIN: ${{ steps.pg.outputs.bin }}

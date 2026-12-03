@@ -352,6 +352,10 @@ export interface CargoReservaRenta {
   /** Sólo si está cobrado: entra al estado mensual del propietario en ESTE mes. */
   cobrado_en: string | null
   monto_cobrado: number | null
+  /** Lo que la contraparte reconoció de lo reclamado (0..monto); null = sin respuesta (20261231002400). */
+  monto_reconocido: number | null
+  /** Por qué se reconoció ese monto; obligatoria si es menos de lo reclamado. */
+  justificacion: string | null
   /** Lo cobrado lleva comisión de administración. */
   comisionable: boolean
   referencia: string | null
