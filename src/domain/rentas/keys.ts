@@ -11,4 +11,5 @@ export const rentasKeys = {
   liquidaciones: (companyId?: string) => [...rentasKeys.all, 'liquidaciones', companyId ?? null] as const,
   gastos: (companyId?: string) => [...rentasKeys.all, 'gastos', companyId ?? null] as const,
   notasCobro: (companyId?: string) => [...rentasKeys.all, 'notas_cobro', companyId ?? null] as const,
+  cargosReserva: (companyId?: string) => [...rentasKeys.all, 'cargos_reserva', companyId ?? null] as const,
 } as const

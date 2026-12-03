@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type {
-  ConceptoRenta, ContratoRenta, LiquidacionRenta, NotaCobroRenta, PropiedadRenta, Proyecto, ReservaUnificada, TipoLineaNota,
+  CargoReservaRenta, ConceptoRenta, ContratoRenta, LiquidacionRenta, NotaCobroRenta, PropiedadRenta, Proyecto, ReservaUnificada, TipoLineaNota,
 } from '../../../types'
 import {
   ESTADO_NOTA_LABEL, TIPO_LINEA_LABEL, folioNota, lineaAForm, lineasDeFormulario, propuestaNota, totalNota, type LineaForm,
@@ -26,6 +26,8 @@ interface Props {
   conceptos: ConceptoRenta[]
   liquidaciones: Map<string, LiquidacionRenta>
   notas: NotaCobroRenta[]
+  /** Adicionales y reclamos: los cobrados con comisión suman a la base de la comisión. */
+  cargos?: CargoReservaRenta[]
   companyId: string
   hoy: string
   /** Las notas usan los permisos de Finanzas. */
@@ -41,7 +43,7 @@ const TONO_NOTA = { borrador: 'neutral', emitida: 'warning', pagada: 'success', 
  * servicios, la guarda como borrador, la emite (recibe número), la marca
  * pagada o la anula, y la descarga en PDF.
  */
-export default function ComisionesTab({ propiedades, proyectos, reservas, contratos, conceptos, liquidaciones, notas, companyId, hoy, permisos }: Props) {
+export default function ComisionesTab({ propiedades, proyectos, reservas, contratos, conceptos, liquidaciones, notas, cargos = [], companyId, hoy, permisos }: Props) {
   const [mes, setMes] = useState(hoy.slice(0, 7))
   const [propiedadId, setPropiedadId] = useState(propiedades[0]?.id ?? '')
   const [moneda, setMoneda] = useState(MONEDA_DEFECTO)
@@ -64,7 +66,8 @@ export default function ComisionesTab({ propiedades, proyectos, reservas, contra
     propiedad, mes, moneda, conceptos, liquidaciones,
     reservas: reservas.filter(r => r.propiedad_id === propiedad.id),
     contratos: contratos.filter(c => c.propiedad_id === propiedad.id),
-  }) : [], [propiedad, mes, moneda, conceptos, liquidaciones, reservas, contratos])
+    cargos: cargos.filter(c => c.propiedad_id === propiedad.id),
+  }) : [], [propiedad, mes, moneda, conceptos, liquidaciones, reservas, contratos, cargos])
 
   const propuestaClave = JSON.stringify(propuesta)
   // Limpiezas de salida sin tarifa cobrada en su desglose ni precio de la propiedad.

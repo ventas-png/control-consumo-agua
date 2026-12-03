@@ -3,7 +3,7 @@
 // estado mensual del propietario. Es la hoja de Excel que las administradoras
 // llevan por apartamento, calculada.
 import type {
-  BloqueConceptoRenta, CargoGastoRenta, CategoriaGastoRenta, ConceptoRenta, ContratoRenta, GastoRenta,
+  BloqueConceptoRenta, CargoGastoRenta, CargoReservaRenta, CategoriaGastoRenta, ConceptoRenta, ContratoRenta, GastoRenta,
   ImportesRenta, LiquidacionRenta, PoliticaCancelacionRenta, PropiedadRenta, ReservaUnificada, TipoCancelacionRenta,
 } from '../../types'
 import { MONEDAS_ISO } from '../../lib/monedas'
@@ -254,7 +254,7 @@ export interface ResumenMes {
   acreditadoReservas: number
   /** Renta de los contratos que cubren algún día del mes. */
   rentaContratos: number
-  /** acreditadoReservas + rentaContratos + ingresoCancelaciones: la «Acreditación del mes». */
+  /** acreditadoReservas + rentaContratos + ingresoCancelaciones + adicionales y reclamos cobrados: la «Acreditación del mes». */
   acreditado: number
   baseComision: number
   /**
@@ -279,6 +279,10 @@ export interface ResumenMes {
   ingresoCancelaciones: number
   /** Canceladas del mes sin registrar qué pasó con el dinero: no suman nada. */
   cancelacionesSinRegistrar: number
+  /** Adicionales cobrados en el mes (por su fecha de cobro); ya van en `acreditado`. */
+  adicionalesCobrados: number
+  /** Reclamos (daños, faltantes) cobrados en el mes; ya van en `acreditado`. */
+  reclamosCobrados: number
   /** Moneda en la que están todos los montos de este resumen. */
   moneda: string
   /** Otras monedas con montos en el mes (reservas, contratos o gastos) que este resumen NO suma. */
@@ -336,6 +340,8 @@ export interface DatosMes {
   liquidaciones: Map<string, LiquidacionRenta>
   /** Moneda del resumen (por defecto USD). No hay tipo de cambio: lo que está en otra moneda no se suma. */
   moneda?: string
+  /** Adicionales y reclamos de ESA propiedad (de cualquier fecha): lo COBRADO entra en el mes de su cobro. */
+  cargos?: CargoReservaRenta[]
 }
 
 /**
@@ -343,7 +349,7 @@ export interface DatosMes {
  * entero en el mes en que ENTRA (igual que la hoja); la ocupación, en cambio,
  * cuenta sólo las noches que caen dentro del mes.
  */
-export function resumenMes({ propiedad, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda = MONEDA_DEFECTO }: DatosMes): ResumenMes {
+export function resumenMes({ propiedad, mes, reservas, contratos, gastos, conceptos, liquidaciones, moneda = MONEDA_DEFECTO, cargos = [] }: DatosMes): ResumenMes {
   const dias = diasDelMes(mes)
   const otras = new Set<string>()
   const totalPorConcepto = new Map<string, number>()
@@ -422,6 +428,18 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     comisionar(rentaContratos, inicioRenta)
   }
 
+  // Adicionales y reclamos cobrados: entran en el mes en que se cobraron, con
+  // comisión sólo si el cargo la lleva (con el % que regía el día del cobro).
+  let adicionalesCobrados = 0, reclamosCobrados = 0
+  for (const c of cargos) {
+    if (c.propiedad_id !== propiedad.id || c.estado !== 'cobrado' || !c.cobrado_en || c.cobrado_en.slice(0, 7) !== mes) continue
+    const monto = Number(c.monto_cobrado ?? 0)
+    if (c.moneda !== moneda) { if (monto !== 0) otras.add(c.moneda); continue }
+    if (c.tipo === 'reclamo') reclamosCobrados += monto
+    else adicionalesCobrados += monto
+    if (c.comisionable) comisionar(monto, c.cobrado_en)
+  }
+
   let gastosPropietario = 0, gastosAdministradora = 0
   for (const g of gastos) {
     if (g.fecha.slice(0, 7) !== mes) continue
@@ -431,7 +449,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
   }
 
   const nochesOcupadas = Math.min(dias, noches + diasContrato)
-  const acreditado = r2(acreditadoReservas + rentaContratos + ingresoCancelaciones)
+  const acreditado = r2(acreditadoReservas + rentaContratos + ingresoCancelaciones + adicionalesCobrados + reclamosCobrados)
   const comisionPct = tasas.size > 1 ? null
     : tasas.size === 1 ? [...tasas][0] : comisionVigente(propiedad, contratos, primerDia(mes))
   const comision = r2(Math.max(0, comisionBruta))
@@ -455,6 +473,7 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     utilidad: r2(acreditado - gastosPropietario - gastosAdministradora),
     reservasSinDesglose: sinDesglose,
     cancelaciones, ingresoCancelaciones: r2(ingresoCancelaciones), cancelacionesSinRegistrar,
+    adicionalesCobrados: r2(adicionalesCobrados), reclamosCobrados: r2(reclamosCobrados),
     moneda, otrasMonedas: [...otras].sort(),
   }
 }
@@ -470,6 +489,7 @@ export interface FilaCartera { propiedad: PropiedadRenta; resumen: ResumenMes }
 export function resumenCarteraMes(
   propiedades: PropiedadRenta[], mes: string, reservas: ReservaUnificada[], contratos: ContratoRenta[],
   gastos: GastoRenta[], conceptos: ConceptoRenta[], liquidaciones: Map<string, LiquidacionRenta>, moneda: string = MONEDA_DEFECTO,
+  cargos: CargoReservaRenta[] = [],
 ): { filas: FilaCartera[]; otrasMonedas: string[]; total: Pick<ResumenMes, 'dias' | 'nochesOcupadas' | 'ocupacionPct' | 'estadias' | 'acreditado' | 'comision' | 'gastosPropietario' | 'gastosAdministradora' | 'pagoPropietario' | 'ingresoAdministradora' | 'cancelaciones' | 'ingresoCancelaciones'> } {
   const filas = propiedades.map(propiedad => ({
     propiedad,
@@ -478,6 +498,7 @@ export function resumenCarteraMes(
       reservas: reservas.filter(r => r.propiedad_id === propiedad.id),
       contratos: contratos.filter(c => c.propiedad_id === propiedad.id),
       gastos: gastos.filter(g => g.propiedad_id === propiedad.id),
+      cargos: cargos.filter(c => c.propiedad_id === propiedad.id),
     }),
   }))
   const suma = (f: (r: ResumenMes) => number) => r2(filas.reduce((a, x) => a + f(x.resumen), 0))
@@ -553,13 +574,14 @@ export interface PuntoTendencia {
 export function tendenciaMeses(
   propiedades: PropiedadRenta[], mesFin: string, meses: number, reservas: ReservaUnificada[], contratos: ContratoRenta[],
   gastos: GastoRenta[], conceptos: ConceptoRenta[], liquidaciones: Map<string, LiquidacionRenta>, moneda: string = MONEDA_DEFECTO,
+  cargos: CargoReservaRenta[] = [],
 ): PuntoTendencia[] {
   const ids = new Set(propiedades.map(p => p.id))
   const suyas = reservas.filter(r => ids.has(r.propiedad_id))
   const puntos: PuntoTendencia[] = []
   for (let i = meses - 1; i >= 0; i--) {
     const mes = mesDesplazado(mesFin, -i)
-    const { total: t } = resumenCarteraMes(propiedades, mes, suyas, contratos, gastos, conceptos, liquidaciones, moneda)
+    const { total: t } = resumenCarteraMes(propiedades, mes, suyas, contratos, gastos, conceptos, liquidaciones, moneda, cargos)
     puntos.push({
       mes, dias: t.dias, nochesOcupadas: t.nochesOcupadas, ocupacionPct: t.ocupacionPct, estadias: t.estadias,
       acreditado: t.acreditado, comision: t.comision, gastos: r2(t.gastosPropietario + t.gastosAdministradora),

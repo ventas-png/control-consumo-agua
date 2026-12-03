@@ -4,7 +4,8 @@
 // ocupación, ingresos del mes y estado de cuenta, y la tabla de reservas.
 // No se guarda: con los mismos datos sale siempre el mismo documento.
 // jsPDF se importa al generar, no al abrir la pestaña.
-import type { ConceptoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
+import type { CargoReservaRenta, ConceptoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
+import { CATEGORIA_CARGO_LABEL, TIPO_CARGO_LABEL, etiquetaReserva } from '../../../domain/rentas/cargos'
 import {
   CARGO_GASTO_LABEL, CATEGORIA_GASTO_LABEL, claveReserva, etiquetaComisionPct, nombreMes, tieneDesglose, totalesDesglose, type ResumenMes,
 } from '../../../domain/rentas/finanzas'
@@ -25,6 +26,8 @@ export interface DatosEstadoMensual {
   conceptos: ConceptoRenta[]
   /** Gastos de la propiedad en el mes. */
   gastos: GastoRenta[]
+  /** Adicionales y reclamos COBRADOS en el mes (ya sumados en el resumen), con su reserva si se conoce. */
+  cargos?: { cargo: CargoReservaRenta; reserva: ReservaUnificada | null }[]
   moneda: string
   /** Fecha de emisión (AAAA-MM-DD); por omisión, hoy. */
   emitido?: string
@@ -71,9 +74,14 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
     .map(x => ({ nombre: x.concepto.nombre, monto: x.total, resta: x.concepto.signo === -1 }))
   if (r.rentaContratos > 0) ingresos.push({ nombre: 'Renta de contratos', monto: r.rentaContratos, resta: false })
   if (r.ingresoCancelaciones > 0) ingresos.push({ nombre: 'Ingresos por cancelación', monto: r.ingresoCancelaciones, resta: false })
+  if (r.adicionalesCobrados > 0) ingresos.push({ nombre: 'Adicionales cobrados', monto: r.adicionalesCobrados, resta: false })
+  if (r.reclamosCobrados > 0) ingresos.push({ nombre: 'Reclamos cobrados (daños y faltantes)', monto: r.reclamosCobrados, resta: false })
 
   const estado: [string, string][] = [['Acreditación del mes', $(r.acreditado)]]
   if (r.ingresoCancelaciones > 0) estado.push(['  incluye ingresos por cancelación', $(r.ingresoCancelaciones)])
+  if (r.adicionalesCobrados + r.reclamosCobrados > 0) {
+    estado.push(['  incluye adicionales y reclamos cobrados', $(r.adicionalesCobrados + r.reclamosCobrados)])
+  }
   estado.push([`− Comisión de administración${etiquetaComisionPct(r.comisionPct)}`, $(r.comision)])
   estado.push(['− Gastos a su cargo', $(r.gastosPropietario)])
 
@@ -113,6 +121,16 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
     gastos: d.gastos.filter(g => g.a_cargo_de === 'propietario').map(g => [
       formatFechaCalendario(g.fecha), g.descripcion, CATEGORIA_GASTO_LABEL[g.categoria], CARGO_GASTO_LABEL[g.a_cargo_de], $(g.monto),
     ]),
+    cargos: (d.cargos ?? [])
+      .filter(x => x.cargo.cobrado_en?.slice(0, 7) === r.mes && x.cargo.moneda === moneda)
+      .sort((a, b) => (a.cargo.cobrado_en ?? '').localeCompare(b.cargo.cobrado_en ?? ''))
+      .map(({ cargo, reserva }) => [
+        formatFechaCalendario(cargo.cobrado_en ?? cargo.fecha),
+        `${TIPO_CARGO_LABEL[cargo.tipo]} · ${CATEGORIA_CARGO_LABEL[cargo.categoria]}`,
+        cargo.descripcion,
+        reserva ? etiquetaReserva(reserva) : '—',
+        $(Number(cargo.monto_cobrado ?? 0)),
+      ]),
     archivo: `estado_${d.propiedad.nombre.replace(/[^\p{L}\p{N}]+/gu, '_').toLowerCase()}_${r.mes}.pdf`,
   }
 }
@@ -291,6 +309,21 @@ export async function construirEstadoMensual(d: DatosEstadoMensual) {
     autoTable(doc, {
       startY: yg + 3, margin: { left: M, right: M, bottom: 18 },
       head: [['Fecha', 'Gasto', 'Categoría', 'A cargo de', 'Monto']], body: c.gastos.map(f => f.map(pdfTexto)),
+      theme: 'plain',
+      styles: { fontSize: 8, cellPadding: 2, textColor: TINTA },
+      headStyles: { fillColor: [90, 105, 98], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+      alternateRowStyles: { fillColor: FONDO },
+      columnStyles: { 4: { halign: 'right' } },
+      didParseCell: h => { if (h.section === 'head' && h.column.index === 4) h.cell.styles.halign = 'right' },
+    })
+  }
+
+  if (c.cargos.length > 0) {
+    const yc = ultimaY() + 9
+    fuente('bold', 11); t('Adicionales y reclamos cobrados', M, yc)
+    autoTable(doc, {
+      startY: yc + 3, margin: { left: M, right: M, bottom: 18 },
+      head: [['Cobrado el', 'Tipo', 'Concepto', 'Reserva', 'Monto']], body: c.cargos.map(f => f.map(pdfTexto)),
       theme: 'plain',
       styles: { fontSize: 8, cellPadding: 2, textColor: TINTA },
       headStyles: { fillColor: [90, 105, 98], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },

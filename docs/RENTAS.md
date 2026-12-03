@@ -358,3 +358,16 @@ En el corto plazo, el dinero de las plataformas llega a la cuenta del propietari
 - **PDF:** se descarga con el folio, el propietario (el del contrato de administración vigente o el de la propiedad), las líneas y el total.
 
 La suite `supabase/tests/rentas_notas_cobro/run.sh` tiene 28 comprobaciones y ocho mutantes.
+
+## Adicionales y reclamos de una reserva (migración `20261231002300_rentas_cargos_reserva`)
+
+Los huéspedes piden **adicionales** que no siempre pagan en el momento (limpieza, early check-in, late check-out, compras, mascota…) y a veces hay que **reclamar** por un daño o un faltante. La pestaña **Adicionales y reclamos** (`/rentas/cargos`, con los permisos de Reservas) los lleva por reserva hasta que se cobran.
+
+- **Registro** (`rentas_cargos_reserva`): propiedad y **reserva** (de `rentas_reservas` o de `reservas_str`, exactamente una), tipo y categoría, descripción, fecha del adicional o del incidente, monto (lo que se cobra o se reclama), moneda (por defecto la del desglose de la reserva), referencia (n.º de caso, recibo) y notas. El trigger `rentas_cargo_reserva_coherente` exige que la reserva sea de esa propiedad.
+- **Estados:** pendiente → en proceso → **cobrado** (con fecha de cobro y monto cobrado, que puede ser menor que lo reclamado) o descartado (se ve «Anulado» en un adicional y «Rechazado» en un reclamo). Lo cobrado y lo descartado se pueden reabrir. La lista muestra por defecto lo que sigue **por cobrar**; los filtros dan lo cobrado o todo.
+- **Reporte:** lo **cobrado** entra al estado mensual del propietario en el **mes de la fecha de cobro** (`resumenMes`: `adicionalesCobrados` y `reclamosCobrados`, ya incluidos en «Acreditación del mes»). En el PDF se ven como líneas de ingreso y en una tabla «Adicionales y reclamos cobrados». Lo pendiente no suma nada.
+- **Comisión:** cada cargo dice si lo cobrado lleva comisión de administración (`comisionable`). Por defecto, los adicionales sí y los reclamos no. Se aplica el % que regía el día del cobro y también entra en la comisión que propone la nota de cobro.
+- **RLS:** ver → `rentas.reservas.view` o `rentas.finanzas.view`; registrar → `rentas.reservas.create`; editar y marcar cobrado → `rentas.reservas.edit` o `rentas.finanzas.edit`; borrar → `rentas.reservas.delete`, y sólo si **no** está cobrado (primero se regresa a pendiente).
+- **Límite:** el estado mensual del portal del propietario (`portal_str_estado_mes`) todavía no incluye estos cargos.
+
+La suite `supabase/tests/rentas_cargos_reserva/run.sh` tiene 22 comprobaciones y ocho mutantes.

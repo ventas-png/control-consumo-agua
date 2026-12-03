@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
-  ArticuloInventarioRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, NotaCobroRenta, PropiedadRenta, ReservaRenta, ReservaSTR,
+  ArticuloInventarioRenta, CargoReservaRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, NotaCobroRenta, PropiedadRenta, ReservaRenta, ReservaSTR,
   RevisionInventarioItem, RevisionInventarioRenta,
 } from '../../types'
 import { supabase } from '../../lib/supabase'
@@ -146,6 +146,19 @@ export function useGastosRentaQuery(companyId?: string, enabled = true) {
         supabase.from('rentas_gastos').select('*').eq('company_id', companyId ?? '')
           .order('fecha', { ascending: false }).abortSignal(signal)
           .overrideTypes<GastoRenta[], { merge: false }>())) ?? [],
+    enabled: !!companyId && enabled,
+  })
+}
+
+/** Adicionales y reclamos de las reservas, de la fecha más reciente a la más vieja. */
+export function useCargosReservaQuery(companyId?: string, enabled = true) {
+  return useQuery({
+    queryKey: rentasKeys.cargosReserva(companyId),
+    queryFn: async () =>
+      (await runQuery<CargoReservaRenta[]>((signal) =>
+        supabase.from('rentas_cargos_reserva').select('*').eq('company_id', companyId ?? '')
+          .order('fecha', { ascending: false }).abortSignal(signal)
+          .overrideTypes<CargoReservaRenta[], { merge: false }>())) ?? [],
     enabled: !!companyId && enabled,
   })
 }

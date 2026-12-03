@@ -5,7 +5,7 @@ import { usePermissionsContext } from '../shared/PermissionsContext'
 import { TabStrip } from '../shared/TabStrip'
 import { useProyectosQuery, useUnidadesQuery } from '../../domain/agua/queries'
 import {
-  useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useNotasCobroQuery, useInventarioRentaQuery, useRevisionesInventarioQuery, useLiquidacionesRentaQuery,
+  useCargosReservaQuery, useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useNotasCobroQuery, useInventarioRentaQuery, useRevisionesInventarioQuery, useLiquidacionesRentaQuery,
   usePropiedadesRentaQuery, useReservasRentaQuery, useReservasStrEnlazadasQuery,
 } from '../../domain/rentas/queries'
 import { liquidacionesPorReserva, resumenCarteraMes } from '../../domain/rentas/finanzas'
@@ -20,6 +20,7 @@ import ContratosTab from './tabs/ContratosTab'
 import InventarioTab from './tabs/InventarioTab'
 import FinanzasTab from './tabs/FinanzasTab'
 import ComisionesTab from './tabs/ComisionesTab'
+import CargosTab from './tabs/CargosTab'
 
 export interface PermisosModulo { ver: boolean; crear: boolean; editar: boolean; eliminar: boolean }
 
@@ -60,6 +61,8 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
   const { data: conceptos = [] } = useConceptosRentaQuery(companyId, verDesglose)
   const { data: liquidacionesLista = [] } = useLiquidacionesRentaQuery(companyId, verDesglose)
   const { data: gastos = [] } = useGastosRentaQuery(companyId, permisos.finanzas.ver)
+  // Adicionales y reclamos: los ve Reservas (los registra) y Finanzas (lo cobrado entra al mes).
+  const { data: cargos = [] } = useCargosReservaQuery(companyId, verDesglose)
   const { data: notasCobro = [] } = useNotasCobroQuery(companyId, permisos.finanzas.ver && tab === 'comisiones')
   const liquidaciones = useMemo(() => liquidacionesPorReserva(liquidacionesLista), [liquidacionesLista])
   const { data: inventario = [] } = useInventarioRentaQuery(companyId, permisos.inventario.ver)
@@ -75,9 +78,9 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
   // El mes en curso de toda la cartera, para el Panel (sólo con Finanzas a la vista).
   const mesCartera = useMemo(
     () => (permisos.finanzas.ver
-      ? resumenCarteraMes(propiedades, hoy.slice(0, 7), reservas, contratos, gastos, conceptos, liquidaciones).total
+      ? resumenCarteraMes(propiedades, hoy.slice(0, 7), reservas, contratos, gastos, conceptos, liquidaciones, undefined, cargos).total
       : null),
-    [permisos.finanzas.ver, propiedades, hoy, reservas, contratos, gastos, conceptos, liquidaciones])
+    [permisos.finanzas.ver, propiedades, hoy, reservas, contratos, gastos, conceptos, liquidaciones, cargos])
 
   const tabsVisibles = RENTAS_TABS.filter(t => perms.canViewModule(t.modulo))
   const ir = (t: RentasTab) => navigate(rentasTabToPath(t))
@@ -133,7 +136,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
         {tab === 'finanzas' && (
           <FinanzasTab
             propiedades={propiedades} reservas={reservas} contratos={contratos} conceptos={conceptos}
-            liquidaciones={liquidaciones} gastos={gastos} proyectos={proyectos}
+            liquidaciones={liquidaciones} gastos={gastos} cargos={cargos} proyectos={proyectos}
             companyId={companyId ?? ''} hoy={hoy}
             permisos={permisos.finanzas} permisosReservas={permisos.reservas} cargando={propiedadesQ.isLoading}
           />
@@ -141,8 +144,14 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
         {tab === 'comisiones' && (
           <ComisionesTab
             propiedades={propiedades} proyectos={proyectos} reservas={reservas} contratos={contratos}
-            conceptos={conceptos} liquidaciones={liquidaciones} notas={notasCobro}
+            conceptos={conceptos} liquidaciones={liquidaciones} notas={notasCobro} cargos={cargos}
             companyId={companyId ?? ''} hoy={hoy} permisos={permisos.finanzas}
+          />
+        )}
+        {tab === 'cargos' && (
+          <CargosTab
+            propiedades={propiedades} proyectos={proyectos} reservas={reservas} liquidaciones={liquidaciones}
+            cargos={cargos} companyId={companyId ?? ''} hoy={hoy} permisos={permisos.reservas}
           />
         )}
         {tab === 'inventario' && (

@@ -3,7 +3,7 @@
 // contrato de administración, por tramos), las limpiezas de salida del mes, las
 // limpiezas extra y otros servicios. Finanzas (el estado mensual) no cambia.
 import type {
-  ConceptoRenta, ContratoRenta, EstadoNotaCobro, LiquidacionRenta, LineaNotaCobro, PropiedadRenta, ReservaUnificada,
+  CargoReservaRenta, ConceptoRenta, ContratoRenta, EstadoNotaCobro, LiquidacionRenta, LineaNotaCobro, PropiedadRenta, ReservaUnificada,
   TipoLineaNota,
 } from '../../types'
 import { claveReserva, etiquetaComisionPct, resumenMes } from './finanzas'
@@ -50,6 +50,8 @@ export interface DatosPropuesta {
   conceptos: ConceptoRenta[]
   liquidaciones: Map<string, LiquidacionRenta>
   moneda: string
+  /** Adicionales y reclamos de ESA propiedad: los cobrados con comisión suman a su base. */
+  cargos?: CargoReservaRenta[]
 }
 
 /** Concepto del desglose que es la limpieza: el de código `tarifa_limpieza` o, si la empresa lo renombró, el que diga «limpieza». */
@@ -84,9 +86,9 @@ export function limpiezaCobrada(
  * tiene, al precio de limpieza de la propiedad. Las canceladas no dejan limpieza. El operario
  * puede quitar, cambiar y agregar líneas antes de emitir.
  */
-export function propuestaNota({ propiedad, mes, reservas, contratos, conceptos, liquidaciones, moneda }: DatosPropuesta): LineaNotaCobro[] {
+export function propuestaNota({ propiedad, mes, reservas, contratos, conceptos, liquidaciones, moneda, cargos = [] }: DatosPropuesta): LineaNotaCobro[] {
   const lineas: LineaNotaCobro[] = []
-  const r = resumenMes({ propiedad, mes, reservas, contratos, gastos: [], conceptos, liquidaciones, moneda })
+  const r = resumenMes({ propiedad, mes, reservas, contratos, gastos: [], conceptos, liquidaciones, moneda, cargos })
   if (r.comision > 0) {
     lineas.push(lineaNota('comision',
       `${TIPO_LINEA_LABEL.comision}${etiquetaComisionPct(r.comisionPct)} sobre ${moneda} ${r.baseComision.toFixed(2)}`,
