@@ -335,7 +335,7 @@ En el corto plazo, el dinero de las plataformas llega a la cuenta del propietari
 
 - **Propuesta:**
   - La comisión del mes: la misma que calcula Finanzas, con el contrato de administración por tramos o el % de la propiedad.
-  - Una **limpieza de salida** por cada salida de huésped del mes que no esté cancelada, al precio `rentas_propiedades.tarifa_limpieza`. Ese precio se define en Propiedades, solo para corto plazo.
+  - Una **limpieza de salida** por cada salida de huésped del mes que no esté cancelada, al precio de la **tarifa de limpieza cobrada en esa reserva** (su desglose: primero el bloque del anfitrión, si no el del huésped; concepto `tarifa_limpieza` o uno que diga «limpieza»; sólo si el desglose está en la moneda de la nota). Si la reserva no la tiene, se usa `rentas_propiedades.tarifa_limpieza`, que se define en Propiedades (solo corto plazo), y si tampoco hay, va en 0 para completarla.
 - **El operario puede:**
   - cambiar o quitar líneas;
   - agregar **limpiezas extra** y **servicios adicionales**;

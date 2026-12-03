@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { ContratoRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
-import { folioNota, lineaNota, lineasDeFormulario, propuestaNota, totalNota } from '../cobros'
+import type { ConceptoRenta, ContratoRenta, LiquidacionRenta, PropiedadRenta, ReservaUnificada } from '../../../types'
+import { folioNota, limpiezaCobrada, lineaNota, lineasDeFormulario, propuestaNota, totalNota } from '../cobros'
 
 const propiedad = (extra: Partial<PropiedadRenta> = {}) =>
   ({ id: 'p1', company_id: 'c1', nombre: 'Apto 5B', tipo_renta: 'corto_plazo', estado: 'activa', comision_pct: 20, tarifa_limpieza: 25, ...extra }) as PropiedadRenta
@@ -38,6 +38,29 @@ describe('propuesta de la nota de cobro', () => {
     const l = propuestaNota(datos({ propiedad: propiedad({ comision_pct: null, tarifa_limpieza: null }) }))
     expect(l.map(x => x.tipo)).toEqual(['limpieza', 'limpieza'])
     expect(l[0].precio).toBe(0)
+  })
+
+  it('la limpieza se sugiere con la tarifa de limpieza cobrada en la reserva; sin desglose, la de la propiedad', () => {
+    const concepto = (id: string, bloque: 'huesped' | 'anfitrion', codigo: string, nombre: string) =>
+      ({ id, company_id: 'c1', codigo, nombre, bloque, signo: 1, comisionable: bloque === 'anfitrion', orden: 0, activo: true, created_at: '', updated_at: '' }) as ConceptoRenta
+    const conceptos = [
+      concepto('h-limp', 'huesped', 'tarifa_limpieza', 'Tarifa de limpieza'),
+      concepto('a-hab', 'anfitrion', 'tarifa_habitacion', 'Tarifa de la habitación'),
+      concepto('a-limp', 'anfitrion', 'tarifa_limpieza', 'Tarifa de limpieza'),
+    ]
+    const liq = (reserva_id: string, importes: Record<string, number>, moneda = 'USD') =>
+      ({ id: `l${reserva_id}`, company_id: 'c1', propiedad_id: 'p1', reserva_id, reserva_str_id: null, importes, moneda, created_at: '', updated_at: '' }) as LiquidacionRenta
+    const liquidaciones = new Map([
+      ['rentas:1', liq('1', { 'a-hab': 100, 'a-limp': 35, 'h-limp': 40 })], // la del anfitrión manda
+      ['rentas:2', liq('2', { 'a-hab': 100, 'h-limp': 30.5 })],             // sólo la del huésped
+    ])
+    const l = propuestaNota(datos({ conceptos, liquidaciones }))
+    expect(l.filter(x => x.tipo === 'limpieza').map(x => x.precio)).toEqual([35, 30.5])
+    // Sin limpieza en el desglose, o en otra moneda, se usa el precio de la propiedad (25).
+    expect(limpiezaCobrada({ id: '3', origen: 'rentas' }, conceptos, liquidaciones, 'USD')).toBeNull()
+    const otra = new Map([['rentas:1', liq('1', { 'a-limp': 35 }, 'GTQ')]])
+    expect(limpiezaCobrada({ id: '1', origen: 'rentas' }, conceptos, otra, 'USD')).toBeNull()
+    expect(propuestaNota(datos({ conceptos, liquidaciones: otra })).filter(x => x.tipo === 'limpieza').map(x => x.precio)).toEqual([25, 25])
   })
 
   it('la comisión usa el contrato de administración por tramos', () => {
