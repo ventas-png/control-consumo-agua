@@ -429,7 +429,7 @@ const PORTAL_ACCESOS_STR_INTERNAS: ReadonlyArray<{ name: string; args: ArgsRpc }
 ]
 
 // Familia del propietario en pausa mientras la unidad está rentada
-// (20261231002200). La pública no recibe argumentos: lista lo del cliente que
+// (20261231002300). La pública no recibe argumentos: lista lo del cliente que
 // entra (garantía de ROL). La sincronización la llama el trigger de
 // unidad_residentes: ningún usuario del navegador la ejecuta (PRIVILEGIO).
 const PORTAL_FAMILIA_PAUSA_RPCS: ReadonlyArray<{ name: string; args: ArgsRpc }> = [
@@ -1261,9 +1261,9 @@ describe.skipIf(!ENABLED)('RLS harness (server-side, preview/sandbox)', () => {
   })
 
   // ────────────────────────────────────────────────────────────────────────
-  // guard RPCs de la familia en pausa por la renta (20261231002200)
+  // guard RPCs de la familia en pausa por la renta (20261231002300)
   // ────────────────────────────────────────────────────────────────────────
-  describe('guard RPCs de la familia en pausa por la renta (20261231002200)', () => {
+  describe('guard RPCs de la familia en pausa por la renta (20261231002300)', () => {
     // Sin argumentos, no hay "recurso ajeno" al que apuntar: la evidencia
     // autenticada es que A —staff, sin cliente del portal— no obtiene NADA.
     for (const { name, args } of PORTAL_FAMILIA_PAUSA_RPCS) {

@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Recuperación de 20261231002200_portal_familia_en_pausa_por_renta
+-- Recuperación de 20261231002300_portal_familia_en_pausa_por_renta
 --
 -- NO es una migración: se ejecuta a mano, por bloques, sólo si hace falta.
 -- Regla general: preferir AVANZAR con una migración nueva.

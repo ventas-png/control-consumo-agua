@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════════════════════════════════════════
-// Verificación EJECUTABLE de 20261231002200_portal_familia_en_pausa_por_renta,
+// Verificación EJECUTABLE de 20261231002300_portal_familia_en_pausa_por_renta,
 // sobre la cadena REAL de migraciones.
 //
 //   1 · cadena    bootstrap + TODAS las migraciones anteriores, base vacía
@@ -37,7 +37,7 @@ import { baseAntesDe } from '../../../scripts/rls-acciones/generar.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RAIZ = join(AQUI, '../../..')
-const VERSION = '20261231002200'
+const VERSION = '20261231002300'
 const MIG = join(DIR_MIGRACIONES, `${VERSION}_portal_familia_en_pausa_por_renta.sql`)
 const REVERSA = join(RAIZ, 'scripts/reversion-portal-familia-en-pausa.sql')
 const HUELLA = join(RAIZ, 'scripts/schema-drift/fingerprint.sql')

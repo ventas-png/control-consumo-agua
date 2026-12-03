@@ -30,7 +30,7 @@ import { enPausaPorRenta, familiaDelPropietario, personas } from '../../../lib/f
  * puede dar a su familia (nunca al inquilino ni a la familia del inquilino), y
  * la familia del inquilino no ve más que el inquilino. El servidor lo exige.
  *
- * Familia en pausa (20261231002200): mientras haya un inquilino con acceso, el
+ * Familia en pausa (20261231002300): mientras haya un inquilino con acceso, el
  * servidor pone en pausa a la familia del propietario (no entra al portal de la
  * unidad) y se la devuelve, con lo que veía, al terminar la renta. Aquí se la
  * sigue listando —«en pausa», no desaparecida— y el propietario puede quitarle

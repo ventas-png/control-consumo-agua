@@ -58,7 +58,7 @@ ALTER TABLE public.unidad_residentes
   ADD COLUMN IF NOT EXISTS suspendido_por_renta boolean NOT NULL DEFAULT false;
 
 COMMENT ON COLUMN public.unidad_residentes.suspendido_por_renta IS
-  'Familiar de la familia del propietario en pausa porque la unidad tiene arrendatario activo: activo = false mientras dure la renta y vuelve solo al terminar (trigger trg_unidad_residentes_familia_en_pausa, 20261231002200).';
+  'Familiar de la familia del propietario en pausa porque la unidad tiene arrendatario activo: activo = false mientras dure la renta y vuelve solo al terminar (trigger trg_unidad_residentes_familia_en_pausa, 20261231002300).';
 
 DO $$
 BEGIN
@@ -122,7 +122,7 @@ END;
 $fn$;
 
 COMMENT ON FUNCTION public.unidad_familia_sincronizar_renta(uuid) IS
-  'Interna (trigger): con arrendatario activo en la unidad pone en pausa a la familia del propietario; sin ninguno, la reactiva (20261231002200).';
+  'Interna (trigger): con arrendatario activo en la unidad pone en pausa a la familia del propietario; sin ninguno, la reactiva (20261231002300).';
 
 -- Después de cada cambio que puede mover la renta o el grupo de dueños de la
 -- unidad, o de un familiar que ENTRA activo (alta, reactivación, cambio de
@@ -235,7 +235,7 @@ $fn$;
 REVOKE ALL ON FUNCTION public.portal_accesos_de_unidad(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.portal_accesos_de_unidad(uuid) TO authenticated;
 COMMENT ON FUNCTION public.portal_accesos_de_unidad(uuid) IS
-  'Accesos no-propietario de una unidad propia (inquilino + familiares con su núcleo, si ya tienen cuenta, qué ven en el portal y si están en pausa por la renta), para «Accesos de mi unidad». 0 filas si la unidad no es del llamante (20261231002200).';
+  'Accesos no-propietario de una unidad propia (inquilino + familiares con su núcleo, si ya tienen cuenta, qué ven en el portal y si están en pausa por la renta), para «Accesos de mi unidad». 0 filas si la unidad no es del llamante (20261231002300).';
 
 -- ─── 4. Cambiar lo que verá al volver ───────────────────────────────────────
 -- portal_actualizar_accesos buscaba sólo membresías activas. Se parchea EN
@@ -285,7 +285,7 @@ $fn$;
 REVOKE ALL ON FUNCTION public.portal_mis_accesos_en_pausa() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.portal_mis_accesos_en_pausa() TO authenticated;
 COMMENT ON FUNCTION public.portal_mis_accesos_en_pausa() IS
-  'Las unidades donde quien entra es familiar del propietario y su acceso está en pausa porque la unidad está rentada (vuelve al terminar la renta). Vacío para el personal y para quien no tiene ninguna (20261231002200).';
+  'Las unidades donde quien entra es familiar del propietario y su acceso está en pausa porque la unidad está rentada (vuelve al terminar la renta). Vacío para el personal y para quien no tiene ninguna (20261231002300).';
 
 -- ─── 6. Quien hoy está en una unidad rentada ────────────────────────────────
 DO $$

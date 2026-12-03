@@ -641,7 +641,7 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
   // Acceso del inquilino al portal (self-service del propietario)
   const [inquilinos, setInquilinos]   = useState<AccesoDeUnidad[]>([])
   // La familia del propietario: queda en pausa mientras el inquilino tenga
-  // acceso y lo recupera al terminar la renta (20261231002200).
+  // acceso y lo recupera al terminar la renta (20261231002300).
   const [familia, setFamilia]         = useState({ conAcceso: 0, enPausa: 0 })
   const [showInq, setShowInq]         = useState(false)
   const [formInq, setFormInq]         = useState<InquilinoForm>(blankInquilino())

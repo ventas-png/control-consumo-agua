@@ -1487,7 +1487,7 @@ jobs:
       - name: Accesos por persona del portal — en la RLS y en las RPC
         run: node supabase/tests/portal_accesos_rls/run.mjs
 
-      # 20261231002200: mientras la unidad tiene arrendatario activo, la familia
+      # 20261231002300: mientras la unidad tiene arrendatario activo, la familia
       # del propietario (y la de cada copropietario) queda en pausa y vuelve sola
       # al terminar la renta. Sobre la cadena completa y el escenario de
       # portal_accesos_rls: el hueco antes (con inquilino, la familia del dueño

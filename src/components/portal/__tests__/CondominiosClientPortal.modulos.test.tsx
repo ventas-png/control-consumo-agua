@@ -156,7 +156,7 @@ describe('CondominiosClientPortal — módulos y plan', () => {
   })
 })
 
-// 20261231002200: la familia del propietario queda en pausa mientras la unidad
+// 20261231002300: la familia del propietario queda en pausa mientras la unidad
 // está rentada. Sin otra unidad, se le explica en vez del «sin unidades».
 describe('CondominiosClientPortal — familia en pausa por la renta', () => {
   it('sin unidades y con un acceso en pausa: le dice cuál y por qué', async () => {

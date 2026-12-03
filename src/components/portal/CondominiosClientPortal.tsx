@@ -284,7 +284,7 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
   }, [tab, loading, anuncios, unidades, selectedUnidadId, clienteId, resolvedCompanyId])
 
   // Sin unidades: ¿es familia del propietario en pausa porque la unidad está
-  // rentada (20261231002200)? Entonces se le explica, en vez del genérico
+  // rentada (20261231002300)? Entonces se le explica, en vez del genérico
   // «sin unidades». Si la consulta falla, queda el genérico.
   useEffect(() => {
     if (loading || unidades.length > 0) return

@@ -3,7 +3,7 @@
 Migraciones:
 - `20261231001900_portal_accesos_por_miembro_y_str`: la selección, las altas y el estado STR. Reversa: `scripts/reversion-portal-accesos-str.sql`.
 - `20261231002000_portal_accesos_en_rls`: la base niega lo que la selección quita. Reversa: `scripts/reversion-portal-accesos-rls.sql`.
-- `20261231002200_portal_familia_en_pausa_por_renta`: mientras la unidad está rentada, la familia del propietario queda en pausa. Reversa: `scripts/reversion-portal-familia-en-pausa.sql`.
+- `20261231002300_portal_familia_en_pausa_por_renta`: mientras la unidad está rentada, la familia del propietario queda en pausa. Reversa: `scripts/reversion-portal-familia-en-pausa.sql`.
 
 ## Qué resuelve
 
@@ -56,7 +56,7 @@ La selección no sólo oculta pestañas: lo que el propietario le quitó a una p
   Se parchean en sitio, como `20261029000000`: el reemplazo se hace sólo si la llamada vieja aparece exactamente una vez. El post-vuelo exige que dueño, ACL, `SECURITY DEFINER` y `search_path` queden como estaban.
 - **El cobro con tarjeta** (`create-charge`, con `service_role`) aplica la misma regla en `residentePuedePagarCuota`: sin `cuenta` no se paga la cuota.
 
-## La familia del propietario, en pausa mientras la unidad está rentada (`20261231002200`)
+## La familia del propietario, en pausa mientras la unidad está rentada (`20261231002300`)
 
 Regla de producto (escrita desde `20260825000000`, aplicada desde esta migración): **mientras la unidad tiene un arrendatario activo, la familia del propietario no entra al portal de esa unidad.** Vuelve sola, con lo que veía, cuando termina la renta.
 
@@ -87,7 +87,7 @@ Regla de producto (escrita desde `20260825000000`, aplicada desde esta migració
 | `portal_registrar_familiar(…, p_accesos)` | propietario | Alta de siempre (la de 6 argumentos, intacta) + la selección, en la misma transacción. Con inquilino activo y sin selección, hereda la del inquilino. |
 | `portal_registrar_inquilino(…, p_accesos)` | propietario | Ídem para el inquilino (nunca `str`). |
 | `portal_actualizar_accesos(unidad, cliente, accesos)` | propietario | Cambia la selección. Devuelve `{accesos, familiares_ajustados}`. |
-| `portal_accesos_de_unidad(unidad)` | propietario | Suma la columna `accesos` y, desde `20261231002200`, `suspendido_por_renta`. Lista también a la familia en pausa. |
+| `portal_accesos_de_unidad(unidad)` | propietario | Suma la columna `accesos` y, desde `20261231002300`, `suspendido_por_renta`. Lista también a la familia en pausa. |
 | `portal_mis_accesos_en_pausa()` | residente | Las unidades donde su acceso familiar está en pausa por la renta (`unidad_id`, `unidad`, `proyecto`). |
 | `portal_mis_unidades()` | residente | Suma `accesos` (su selección) y `servicio_str` (hay estado STR que **él** puede ver). |
 | `portal_str_estado_mes(unidad, 'AAAA-MM')` | propietario, o familiar con `str` | Datos crudos del mes; el cálculo lo hace el front con `resumenMes`. |
@@ -140,7 +140,7 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
 2. **Después el front.** El alta nueva siempre manda la selección (la RPC de 7 argumentos) y la pestaña STR llama a `portal_str_estado_mes`. Sin la migración, el alta fallaría y el botón STR no aparecería (`servicio_str` no llega).
 3. `20261231002000` (la RLS) puede ir con la anterior o después; no depende del front. `create-charge` lee `unidad_residentes.accesos`: el despliegue de funciones ya espera a las migraciones del mismo commit.
 4. Refrescar la huella de producción (`scripts/schema-drift/`) y `database.types.ts`.
-5. `20261231002200` (la pausa) va antes o con su front. El front publicado antes lista sólo a los activos: con la migración y sin el front nuevo, la familia en pausa desaparece de *Accesos de mi unidad* hasta que se publique.
+5. `20261231002300` (la pausa) va antes o con su front. El front publicado antes lista sólo a los activos: con la migración y sin el front nuevo, la familia en pausa desaparece de *Accesos de mi unidad* hasta que se publique.
 
 ## Límites conocidos
 

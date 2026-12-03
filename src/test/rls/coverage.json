@@ -469,7 +469,7 @@
     {
       "nombre": "portal_mis_accesos_en_pausa",
       "dominio": "familiares",
-      "porQue": "20261231002200 — lista las unidades donde quien entra tiene su acceso familiar en pausa por la renta; sin el filtro por su cliente revelaría el padrón de familiares de otros",
+      "porQue": "20261231002300 — lista las unidades donde quien entra tiene su acceso familiar en pausa por la renta; sin el filtro por su cliente revelaría el padrón de familiares de otros",
       "garantia": "rol",
       "evidencias": [
         "anon",
@@ -479,7 +479,7 @@
     {
       "nombre": "unidad_familia_sincronizar_renta",
       "dominio": "familiares",
-      "porQue": "20261231002200 — pausa o devuelve el acceso de la familia del propietario de cualquier unidad (la llama el trigger de unidad_residentes): EXECUTE revocado de PUBLIC, anon y authenticated",
+      "porQue": "20261231002300 — pausa o devuelve el acceso de la familia del propietario de cualquier unidad (la llama el trigger de unidad_residentes): EXECUTE revocado de PUBLIC, anon y authenticated",
       "garantia": "privilegio",
       "evidencias": [
         "anon",

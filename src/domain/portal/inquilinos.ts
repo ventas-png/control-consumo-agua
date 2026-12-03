@@ -107,7 +107,7 @@ export interface AccesoDeUnidad {
   accesos: PortalAcceso[] | null
   /**
    * Familia del propietario en pausa porque la unidad está rentada
-   * (20261231002200): activo = false hasta que termine la renta. Ausente con
+   * (20261231002300): activo = false hasta que termine la renta. Ausente con
    * una base todavía sin esa migración.
    */
   suspendido_por_renta?: boolean
@@ -194,7 +194,7 @@ export async function quitarFamiliar(
   return { error: error?.message ?? null }
 }
 
-// ── Familia en pausa por la renta (20261231002200) ───────────────────────────
+// ── Familia en pausa por la renta (20261231002300) ───────────────────────────
 
 /** Unidad donde quien entra tiene su acceso familiar en pausa por la renta. */
 export interface AccesoEnPausa {

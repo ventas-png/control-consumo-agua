@@ -1,5 +1,5 @@
 -- ============================================================================
--- ESCENARIO de «portal_familia_en_pausa» (20261231002200), sobre la cadena REAL.
+-- ESCENARIO de «portal_familia_en_pausa» (20261231002300), sobre la cadena REAL.
 --
 -- Se carga DESPUÉS de rls_acciones/fabricar.sql, rls_acciones/padron.sql y
 -- portal_accesos_rls/escenario.sql: la unidad UA (dueño legado CLI, usuario

@@ -1,5 +1,5 @@
 // lib/familiaEnPausa.ts — La familia del propietario mientras la unidad está
-// rentada (20261231002200). El servidor la pone en pausa cuando hay un
+// rentada (20261231002300). El servidor la pone en pausa cuando hay un
 // arrendatario activo en la unidad y se la devuelve, con lo que veía, cuando
 // ya no queda ninguno. Aquí sólo se lee lo que trae portal_accesos_de_unidad
 // para explicarlo en pantalla.
@@ -10,7 +10,7 @@ export interface MiembroDeUnidad {
   tipo: string
   activo: boolean
   nucleo_cliente_id: string | null
-  /** Ausente con una base todavía sin 20261231002200: nadie en pausa. */
+  /** Ausente con una base todavía sin 20261231002300: nadie en pausa. */
   suspendido_por_renta?: boolean
 }
 

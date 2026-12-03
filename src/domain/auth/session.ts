@@ -127,7 +127,7 @@ export async function buildSessionFromSupabase(
           servicio_str = servicios.servicio_str
         }
         // Sin ninguna unidad: si es familia del propietario en pausa porque la
-        // unidad está rentada (20261231002200), entra al portal de Condominios,
+        // unidad está rentada (20261231002300), entra al portal de Condominios,
         // que se lo explica. Si no, el respaldo de siempre (Agua) la dejaba en
         // un portal vacío sin decirle por qué.
         if (servicios && !servicios.servicio_agua && !servicios.servicio_condominios && !servicios.servicio_str) {

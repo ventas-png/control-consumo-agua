@@ -1,4 +1,4 @@
-// Guard ESTÁTICO de 20261231002200 (la familia del propietario en pausa
+// Guard ESTÁTICO de 20261231002300 (la familia del propietario en pausa
 // mientras la unidad está rentada). La suite supabase/tests/portal_familia_en_pausa
 // lo prueba contra Postgres; esto cuida lo que un cambio descuidado podría
 // perder sin que nadie corra esa suite: que el trigger siga a la renta en altas,
@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const ARCHIVO = '20261231002200_portal_familia_en_pausa_por_renta.sql'
+const ARCHIVO = '20261231002300_portal_familia_en_pausa_por_renta.sql'
 const sql = readFileSync(resolve('supabase/migrations', ARCHIVO), 'utf8')
 const sinComentarios = sql.replace(/^[ \t]*--.*$/gm, '')
 
