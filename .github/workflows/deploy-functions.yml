@@ -335,6 +335,12 @@ jobs:
       - name: Deploy accept-invitation (no JWT — el invitado aún no tiene sesión; valida el token de invitación)
         run: bash .github/scripts/deploy-fn.sh accept-invitation --no-verify-jwt
 
+      # Enlace del portal del residente (/portal/<token>): el propietario AÚN NO
+      # tiene sesión (llega por el enlace que le comparte la administración), así
+      # que no puede haber JWT. Valida el token de un solo uso con service_role.
+      - name: Deploy portal-invitacion-unidad (no JWT — el propietario aún no tiene sesión; valida el token del enlace)
+        run: bash .github/scripts/deploy-fn.sh portal-invitacion-unidad --no-verify-jwt
+
       - name: Deploy invite-user (no JWT — valida el JWT a mano; whitelist INVITABLE_ROLES)
         run: bash .github/scripts/deploy-fn.sh invite-user --no-verify-jwt
 

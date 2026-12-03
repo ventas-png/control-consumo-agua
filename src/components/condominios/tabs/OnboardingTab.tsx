@@ -3,6 +3,7 @@ import { useState, type CSSProperties} from 'react'
 import { createCondominioRow, deleteCondominioRow, updateCondominioRow } from '../../../domain/condominios/tabMutations'
 import type { OnboardingResidente, EstadoOnboarding, Unidad } from '../../../types'
 import { notify, confirm } from '../../shared/Dialog'
+import { generarInvitacionPortalUnidad, urlInvitacionPortal } from '../../../domain/portal/invitacionUnidad'
 
 interface Props {
   onboardings: OnboardingResidente[]
@@ -101,16 +102,16 @@ export function OnboardingTab({ onboardings, unidades, proyectoId, companyId, ca
 
   async function activarPortal(o: OnboardingResidente) {
     if (!o.unidad_id) { notify({ variant: 'warning', title: 'Sin unidad', text: 'Este onboarding no tiene una unidad asignada.' }); return }
-    const token = crypto.randomUUID().replace(/-/g, '')
-    const { error } = await updateCondominioRow('unidades', o.unidad_id, { portal_activo: true, token_portal: token })
-    if (error) { notify({ variant: 'error', title: 'Error', text: error.message }); return }
-    const url = `${window.location.origin}/portal/${token}`
+    // Enlace de un solo uso (7 días): reemplaza al pendiente anterior de la unidad.
+    const { data, error } = await generarInvitacionPortalUnidad(o.unidad_id)
+    if (error || !data) { notify({ variant: 'error', title: 'Error', text: error ?? 'No se pudo generar el enlace.' }); return }
+    const url = urlInvitacionPortal(data.token)
     await navigator.clipboard.writeText(url).catch(() => {})
     notify({
       variant: 'success',
-      title: '¡Portal activado!',
-      text: `Enlace copiado al portapapeles: ${url}`,
-      duration: 3000,
+      title: '¡Enlace del portal generado!',
+      text: `Copiado al portapapeles. Es de un solo uso y vence en 7 días: ${url}`,
+      duration: 4000,
     })
     onRefresh()
   }

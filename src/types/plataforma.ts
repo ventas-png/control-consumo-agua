@@ -147,9 +147,6 @@ export interface Unidad {
   fecha_vencimiento_contrato?: string | null;
   updated_by?: string | null;
   updated_by_name?: string | null;
-  // Portal del residente
-  token_portal?: string | null;
-  portal_activo?: boolean;
   // Alícuota de participación en gastos comunes (0-100)
   alicuota_pct?: number | null;
 }

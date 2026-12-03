@@ -99,6 +99,13 @@ verify_jwt = false
 [functions.accept-invitation]
 verify_jwt = false
 
+# Enlace del portal del residente (/portal/<token>): publico/sessionless por
+# diseno — el propietario todavia no tiene cuenta. Valida el token de un solo uso
+# (64 hex, vence a los 7 dias) con service_role + origen + rate limit + fuerza de
+# la password server-side.
+[functions.portal-invitacion-unidad]
+verify_jwt = false
+
 # Timbrar documento fiscal (serv:S11): nucleo FEL/CFDI provider-agnostic. Valida
 # el token a mano (service_role interno o JWT admin/owner del tenant), arma el DTE
 # canonico y lo timbra via el adapter (hoy SandboxProvider). Sin HTTP a PAC real.

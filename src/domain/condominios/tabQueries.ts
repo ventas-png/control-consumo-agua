@@ -167,18 +167,6 @@ export async function fetchMensajesPortal<T>(unidadId: string): Promise<T[]> {
   return (data as T[] | null) ?? []
 }
 
-/** Activa el portal de una unidad guardando su token de acceso. */
-export async function activarPortalUnidad(
-  unidadId: string,
-  token: string,
-): Promise<{ error: string | null }> {
-  const { error } = await db
-    .from('unidades')
-    .update({ token_portal: token, portal_activo: true })
-    .eq('id', unidadId)
-  return { error: error?.message ?? null }
-}
-
 // ── PortalTransparenciaTab ──
 
 /** Fondo de reserva aprobado, 50 más recientes. Degrada a `[]`. */
