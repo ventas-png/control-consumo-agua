@@ -14,6 +14,7 @@ import {
 } from '../../../lib/portalAccesos'
 import { tabsForRol, type PortalTab } from '../../../lib/portalTabs'
 import { AccesosChecklist, AccesosChips, EditarAccesosModal } from './AccesosSelector'
+import { enPausaPorRenta, familiaDelPropietario, personas } from '../../../lib/familiaEnPausa'
 
 /**
  * "Accesos de mi unidad" — el PROPIETARIO gestiona los accesos familiares
@@ -28,6 +29,12 @@ import { AccesosChecklist, AccesosChips, EditarAccesosModal } from './AccesosSel
  * unidad; después lo cambia con «Accesos». El estado mensual STR sólo se le
  * puede dar a su familia (nunca al inquilino ni a la familia del inquilino), y
  * la familia del inquilino no ve más que el inquilino. El servidor lo exige.
+ *
+ * Familia en pausa (20261231002200): mientras haya un inquilino con acceso, el
+ * servidor pone en pausa a la familia del propietario (no entra al portal de la
+ * unidad) y se la devuelve, con lo que veía, al terminar la renta. Aquí se la
+ * sigue listando —«en pausa», no desaparecida— y el propietario puede quitarle
+ * el acceso o cambiar lo que verá al volver.
  */
 
 const MAX_POR_NUCLEO = 3
@@ -78,6 +85,9 @@ export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = 
     enRenta ? f.nucleo_cliente_id === inquilino?.cliente_id : f.nucleo_cliente_id !== null,
   )
   const cupoLleno = familiaresNucleo.length >= MAX_POR_NUCLEO
+  // Se listan los activos y la familia en pausa por la renta.
+  const visibles = accesos.filter(a => a.activo || enPausaPorRenta(a))
+  const { enPausa } = familiaDelPropietario(accesos)
 
   const topeInquilino = inquilino ? accesosEfectivos('arrendatario', inquilino.accesos) : null
   const esFamiliaDelInquilino = (a: AccesoDeUnidad) =>
@@ -172,7 +182,7 @@ export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = 
           <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--at-ink)' }}>👨‍👩‍👧 Accesos de mi unidad</div>
           <div style={{ fontSize: '12.5px', color: 'var(--at-ink-3)', marginTop: '2px' }}>
             {enRenta
-              ? 'Tu inmueble está en renta: los accesos familiares corresponden al núcleo de tu inquilino (máx. 3).'
+              ? `Tu inmueble está en renta: los accesos familiares que des ahora son para la familia de tu inquilino (máx. 3).${enPausa > 0 ? ` Tu familia (${personas(enPausa)}) está en pausa hasta que termine la renta.` : ''}`
               : 'Da acceso a tu familia (esposa/o, hijos…) para gestionar el inmueble contigo (máx. 3).'}
           </div>
         </div>
@@ -190,18 +200,24 @@ export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = 
         </button>
       </div>
 
-      {accesos.filter(a => a.activo).length === 0 ? (
+      {visibles.length === 0 ? (
         <div style={{ fontSize: '12.5px', color: 'var(--at-ink-3)', marginTop: '10px' }}>
           Aún no has dado ningún acceso en esta unidad.
         </div>
-      ) : accesos.filter(a => a.activo).map(a => {
+      ) : visibles.map(a => {
         const b = badge(a)
+        const pausa = enPausaPorRenta(a)
         return (
           <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: 'var(--at-surface)', border: '1px solid var(--at-line)', borderRadius: '10px', padding: '10px 14px', marginTop: '10px' }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--at-ink)' }}>
                 👤 {a.cliente_nombre}
                 <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 20, fontSize: 10.5, fontWeight: 700, background: b.bg, color: b.color }}>{b.label}</span>
+                {pausa && (
+                  <span style={{ marginLeft: 6, padding: '2px 8px', borderRadius: 20, fontSize: 10.5, fontWeight: 700, background: 'var(--at-warning-tint)', color: 'var(--at-warning-strong)' }}>
+                    ⏸ En pausa · unidad rentada
+                  </span>
+                )}
                 <span style={{
                   marginLeft: 6, padding: '2px 8px', borderRadius: 20, fontSize: 10.5, fontWeight: 700,
                   background: a.tiene_cuenta ? 'var(--at-success-tint)' : 'var(--at-warning-tint)',
@@ -211,6 +227,11 @@ export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = 
               <div style={{ fontSize: '12px', color: 'var(--at-ink-2)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                 {a.cliente_email && <>✉️ {a.cliente_email}</>}{a.cliente_email && a.cliente_telefono && '  ·  '}{a.cliente_telefono && <>📞 {a.cliente_telefono}</>}
               </div>
+              {pausa && (
+                <div style={{ fontSize: '12px', color: 'var(--at-ink-3)', marginTop: '4px', lineHeight: 1.45 }}>
+                  No entra al portal de esta unidad mientras tu inquilino tenga acceso. Recupera su acceso solo, con lo que ve hoy, cuando termine la renta.
+                </div>
+              )}
               {(a.tipo === 'familiar' || a.tipo === 'arrendatario') && (
                 <AccesosChips efectivos={accesosEfectivos(a.tipo, a.accesos)} porDefecto={a.accesos === null} />
               )}
@@ -303,7 +324,9 @@ export function AccesosUnidadSection({ unidadId, tabsDelPropietario, tieneStr = 
             ? 'Lo que le quites al inquilino también se le quita a su familia. El estado mensual STR no se da al inquilino.'
             : esFamiliaDelInquilino(editando)
               ? 'Es familia de tu inquilino: sólo puede ver lo que ve el inquilino.'
-              : undefined}
+              : enPausaPorRenta(editando)
+                ? 'Está en pausa mientras la unidad está rentada: esto es lo que verá cuando termine la renta.'
+                : undefined}
           onCancel={() => setEditando(null)}
           onGuardar={nuevos => guardarAccesos(editando, nuevos)}
         />

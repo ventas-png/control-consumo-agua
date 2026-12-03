@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   plan: {} as Record<string, string[]>,
   planPedido: vi.fn(),
   datosPedidos: vi.fn(),
+  enPausa: [] as Array<{ unidad_id: string; unidad: string; proyecto: string | null }>,
 }))
 
 vi.mock('../../../lib/supabase', () => ({ supabase: {}, db: {}, warmUpSupabase: vi.fn() }))
@@ -24,6 +25,7 @@ vi.mock('../../layout/NotificationBell', () => ({ NotificationBell: () => null }
 vi.mock('../../perfil/EliminarCuenta', () => ({ EliminarCuenta: () => null }))
 vi.mock('../../shared/BrandLogo', () => ({ BrandLogo: () => null }))
 vi.mock('../../../domain/portal/mutations', () => ({ confirmarPagoCuota: vi.fn() }))
+vi.mock('../../../domain/portal/inquilinos', () => ({ fetchMisAccesosEnPausa: async () => h.enPausa }))
 vi.mock('../../../domain/portal/queries', () => ({
   fetchPortalUnidadesResidente: async () => h.unidades,
   fetchPortalPaymentConfig: async () => null,
@@ -77,6 +79,7 @@ beforeEach(() => {
   h.proyectos = [{ id: 'p-condo', company_id: 'emp-1', moneda_condominios: 'Q', moneda: 'Q' }]
   h.plan = { 'emp-1': [] }
   h.planPedido.mockClear(); h.datosPedidos.mockClear()
+  h.enPausa = []
 })
 afterEach(cleanup)
 
@@ -150,5 +153,25 @@ describe('CondominiosClientPortal — módulos y plan', () => {
     const nombres = await pestanas()
     expect(nombres.some(n => n.includes('Reservas'))).toBe(true)
     expect(nombres.some(n => n.includes('Mi Cuenta'))).toBe(true)
+  })
+})
+
+// 20261231002200: la familia del propietario queda en pausa mientras la unidad
+// está rentada. Sin otra unidad, se le explica en vez del «sin unidades».
+describe('CondominiosClientPortal — familia en pausa por la renta', () => {
+  it('sin unidades y con un acceso en pausa: le dice cuál y por qué', async () => {
+    h.unidades = []
+    h.enPausa = [{ unidad_id: 'u-5b', unidad: 'Apto 5B', proyecto: 'Torre A' }]
+    render(<CondominiosClientPortal currentUser={usuario} onLogout={() => {}} />)
+    expect(await screen.findByRole('heading', { name: 'Tu acceso está en pausa' })).toBeTruthy()
+    expect(screen.getByText(/Apto 5B \(Torre A\)\s+está rentada/)).toBeTruthy()
+    expect(screen.getByText(/Lo recuperas automáticamente/)).toBeTruthy()
+    expect(screen.queryByText('Sin unidades asociadas')).toBeNull()
+  })
+
+  it('sin unidades ni accesos en pausa: el «sin unidades» de siempre', async () => {
+    h.unidades = []
+    render(<CondominiosClientPortal currentUser={usuario} onLogout={() => {}} />)
+    expect(await screen.findByRole('heading', { name: 'Sin unidades asociadas' })).toBeTruthy()
   })
 })

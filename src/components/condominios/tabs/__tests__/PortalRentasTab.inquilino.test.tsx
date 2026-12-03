@@ -87,6 +87,28 @@ describe('PortalRentasTab — acceso del inquilino', () => {
     expect(enviado.accesos).toContain('tickets')
   })
 
+  it('avisa que su familia queda en pausa mientras el inquilino tenga acceso', async () => {
+    h.fetchAccesosDeUnidad.mockResolvedValueOnce({
+      data: [
+        { id: 'f1', cliente_id: 'f1', tipo: 'familiar', nucleo_cliente_id: 'yo', activo: true, suspendido_por_renta: false, accesos: null },
+        { id: 'f2', cliente_id: 'f2', tipo: 'familiar', nucleo_cliente_id: 'yo', activo: true, suspendido_por_renta: false, accesos: null },
+        { id: 'fx', cliente_id: 'fx', tipo: 'familiar', nucleo_cliente_id: null, activo: true, accesos: null },
+      ],
+      error: null,
+    })
+    render(tab(solicitud()))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Dar acceso' }))
+    const aviso = screen.getByRole('note')
+    expect(aviso.textContent).toMatch(/tu familia \(2 personas\)/)
+    expect(aviso.textContent).toMatch(/queda en pausa/)
+  })
+
+  it('sin familia con acceso, no hay aviso de pausa', async () => {
+    render(tab(solicitud()))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Dar acceso' }))
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
   it('si el mantenimiento lo paga el inquilino, propone «Mi Cuenta»', async () => {
     render(tab(solicitud({ resp_mantenimiento: 'inquilino' })))
     fireEvent.click(await screen.findByRole('button', { name: '+ Dar acceso' }))

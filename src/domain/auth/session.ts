@@ -126,6 +126,14 @@ export async function buildSessionFromSupabase(
           servicio_condominios = servicios.servicio_condominios
           servicio_str = servicios.servicio_str
         }
+        // Sin ninguna unidad: si es familia del propietario en pausa porque la
+        // unidad está rentada (20261231002200), entra al portal de Condominios,
+        // que se lo explica. Si no, el respaldo de siempre (Agua) la dejaba en
+        // un portal vacío sin decirle por qué.
+        if (servicios && !servicios.servicio_agua && !servicios.servicio_condominios && !servicios.servicio_str) {
+          const { data: enPausa } = await supabase.rpc('portal_mis_accesos_en_pausa')
+          if (Array.isArray(enPausa) && enPausa.length > 0) servicio_condominios = true
+        }
       }
     })()
 
