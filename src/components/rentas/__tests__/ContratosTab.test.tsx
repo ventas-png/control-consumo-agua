@@ -23,6 +23,8 @@ vi.mock('../../../domain/rentas/mutations', () => ({
   retirarDocumentosContrato: h.retirar,
 }))
 vi.mock('../../../domain/shared/storage', () => ({ uploadMedia: h.subir }))
+const q = vi.hoisted(() => ({ cliente: vi.fn(async (_id: string) => ({ nombre: 'Carlos Cliente', cui_dui: '1234 56789 0101', telefono: '5555-0000', email: 'cliente@prueba.test' }) as { nombre: string; cui_dui: string | null; telefono: string | null; email: string | null } | null) }))
+vi.mock('../../../domain/rentas/queries', () => ({ clientePropietarioDeUnidad: q.cliente }))
 vi.mock('../../../lib/fileValidation', () => ({
   validateFileMagic: async () => ({ ok: true, detected: 'application/pdf' }),
   buildUploadPath: (folder: string, nombre: string) => `${folder}/123-abc-${nombre}`,
@@ -132,6 +134,58 @@ describe('nuevo contrato de administración', () => {
     fireEvent.click(within(dialogo()).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error', title: 'El tramo 2 debe empezar después del anterior' })))
     expect(h.crear).not.toHaveBeenCalled()
+  })
+})
+
+describe('propietario propuesto en un contrato de administración', () => {
+  const props = [
+    ...propiedades,
+    { ...base, id: 'enl', nombre: 'Apto 1A', tipo_renta: 'corto_plazo', project_id: 'p1', unidad_id: 'u1' },
+    { ...base, id: 'cdatos', nombre: 'Casa Lago', tipo_renta: 'corto_plazo', propietario_nombre: 'Lucía Dueña', propietario_telefono: '4444-1111', propietario_email: 'lucia@prueba.test' },
+  ] as PropiedadRenta[]
+  const unidades = [{ id: 'u1', propietario_nombre: 'Pedro Unidad', propietario_telefono: '3333-2222', propietario_email: '', cliente_id: 'cl1' }]
+  const abrirAdmin = () => {
+    render(<ContratosTab propiedades={props} contratos={[]} unidades={unidades} companyId="c1" hoy="2026-12-02" permisos={todos} />)
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Nuevo contrato' })[0])
+    fireEvent.click(within(dialogo()).getByLabelText('Administración (comisión)'))
+  }
+  const valor = (etiqueta: string) => (within(dialogo()).getByLabelText(etiqueta) as HTMLInputElement).value
+
+  it('toma los datos del propietario registrados en la propiedad', () => {
+    abrirAdmin()
+    fireEvent.change(within(dialogo()).getByLabelText('Propiedad *'), { target: { value: 'cdatos' } })
+    expect(valor('Propietario *')).toBe('Lucía Dueña')
+    expect(valor('Teléfono')).toBe('4444-1111')
+    expect(valor('Correo')).toBe('lucia@prueba.test')
+    expect(q.cliente).not.toHaveBeenCalled()
+  })
+
+  it('en una enlazada usa la unidad y completa con el cliente del padrón (identificación incluida)', async () => {
+    abrirAdmin()
+    fireEvent.change(within(dialogo()).getByLabelText('Propiedad *'), { target: { value: 'enl' } })
+    expect(valor('Propietario *')).toBe('Pedro Unidad')
+    expect(q.cliente).toHaveBeenCalledWith('cl1')
+    await waitFor(() => expect(valor('Identificación')).toBe('1234 56789 0101'))
+    expect(valor('Propietario *')).toBe('Pedro Unidad')
+    expect(valor('Teléfono')).toBe('3333-2222')
+    expect(valor('Correo')).toBe('cliente@prueba.test')
+  })
+
+  it('no pisa lo que el operario escribió; lo propuesto sí cambia con otra propiedad', () => {
+    abrirAdmin()
+    fireEvent.change(within(dialogo()).getByLabelText('Propietario *'), { target: { value: 'Escrito a mano' } })
+    fireEvent.change(within(dialogo()).getByLabelText('Propiedad *'), { target: { value: 'cdatos' } })
+    expect(valor('Propietario *')).toBe('Escrito a mano')
+    expect(valor('Teléfono')).toBe('4444-1111')
+    fireEvent.change(within(dialogo()).getByLabelText('Propiedad *'), { target: { value: 'str' } })
+    expect(valor('Teléfono')).toBe('')
+  })
+
+  it('un arrendamiento no propone al propietario como inquilino', () => {
+    render(<ContratosTab propiedades={props} contratos={[]} unidades={unidades} companyId="c1" hoy="2026-12-02" permisos={todos} />)
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Nuevo contrato' })[0])
+    fireEvent.change(within(dialogo()).getByLabelText('Propiedad *'), { target: { value: 'lp' } })
+    expect(valor('Inquilino *')).toBe('')
   })
 })
 

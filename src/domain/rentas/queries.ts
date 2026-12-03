@@ -149,3 +149,13 @@ export function useGastosRentaQuery(companyId?: string, enabled = true) {
     enabled: !!companyId && enabled,
   })
 }
+
+/**
+ * El cliente del padrón dueño de una unidad, para proponer los datos del
+ * propietario en un contrato de administración. Sólo lo que hace falta; null si
+ * no existe o la RLS no deja verlo (entonces simplemente no se propone nada).
+ */
+export async function clientePropietarioDeUnidad(clienteId: string): Promise<{ nombre: string | null; cui_dui: string | null; telefono: string | null; email: string | null } | null> {
+  const { data, error } = await supabase.from('clientes').select('nombre, cui_dui, telefono, email').eq('id', clienteId).maybeSingle()
+  return error ? null : data
+}

@@ -213,6 +213,33 @@ export function ocupacionDePropiedad(
   return 'disponible'
 }
 
+/** Datos del propietario tal como se capturan en un contrato de administración. */
+export interface DatosPropietario { nombre: string; identificacion: string; telefono: string; email: string }
+
+/** Cliente del padrón (la persona dueña de la unidad), con lo que sirve para el contrato. */
+export interface ClientePropietario { nombre?: string | null; cui_dui?: string | null; telefono?: string | null; email?: string | null }
+
+/**
+ * El propietario que se propone para un contrato de administración: primero lo
+ * registrado en la propiedad de Rentas, luego lo de la unidad del condominio a
+ * la que está enlazada y, por último, el cliente del padrón dueño de esa unidad
+ * (de él sale la identificación). Campo por campo: cada uno toma el primero que
+ * exista.
+ */
+export function propietarioSugerido(
+  propiedad: Pick<PropiedadRenta, 'propietario_nombre' | 'propietario_telefono' | 'propietario_email'> | undefined,
+  unidad: { propietario_nombre?: string | null; propietario_telefono?: string | null; propietario_email?: string | null } | undefined,
+  cliente?: ClientePropietario | null,
+): DatosPropietario {
+  const primero = (...v: (string | null | undefined)[]) => v.map(x => (x ?? '').trim()).find(x => x !== '') ?? ''
+  return {
+    nombre: primero(propiedad?.propietario_nombre, unidad?.propietario_nombre, cliente?.nombre),
+    identificacion: primero(cliente?.cui_dui),
+    telefono: primero(propiedad?.propietario_telefono, unidad?.propietario_telefono, cliente?.telefono),
+    email: primero(propiedad?.propietario_email, unidad?.propietario_email, cliente?.email),
+  }
+}
+
 /** Un tramo de comisión tal como se captura (el % es texto del formulario). */
 export interface TramoForm { desde: string; pct: string }
 
