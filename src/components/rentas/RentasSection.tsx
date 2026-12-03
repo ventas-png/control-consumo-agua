@@ -5,7 +5,7 @@ import { usePermissionsContext } from '../shared/PermissionsContext'
 import { TabStrip } from '../shared/TabStrip'
 import { useProyectosQuery, useUnidadesQuery } from '../../domain/agua/queries'
 import {
-  useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useInventarioRentaQuery, useRevisionesInventarioQuery, useLiquidacionesRentaQuery,
+  useConceptosRentaQuery, useContratosRentaQuery, useGastosRentaQuery, useNotasCobroQuery, useInventarioRentaQuery, useRevisionesInventarioQuery, useLiquidacionesRentaQuery,
   usePropiedadesRentaQuery, useReservasRentaQuery, useReservasStrEnlazadasQuery,
 } from '../../domain/rentas/queries'
 import { liquidacionesPorReserva, resumenCarteraMes } from '../../domain/rentas/finanzas'
@@ -19,6 +19,7 @@ import ReservasTab from './tabs/ReservasTab'
 import ContratosTab from './tabs/ContratosTab'
 import InventarioTab from './tabs/InventarioTab'
 import FinanzasTab from './tabs/FinanzasTab'
+import ComisionesTab from './tabs/ComisionesTab'
 
 export interface PermisosModulo { ver: boolean; crear: boolean; editar: boolean; eliminar: boolean }
 
@@ -59,6 +60,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
   const { data: conceptos = [] } = useConceptosRentaQuery(companyId, verDesglose)
   const { data: liquidacionesLista = [] } = useLiquidacionesRentaQuery(companyId, verDesglose)
   const { data: gastos = [] } = useGastosRentaQuery(companyId, permisos.finanzas.ver)
+  const { data: notasCobro = [] } = useNotasCobroQuery(companyId, permisos.finanzas.ver && tab === 'comisiones')
   const liquidaciones = useMemo(() => liquidacionesPorReserva(liquidacionesLista), [liquidacionesLista])
   const { data: inventario = [] } = useInventarioRentaQuery(companyId, permisos.inventario.ver)
   const { data: revisionesInventario = [] } = useRevisionesInventarioQuery(companyId, permisos.inventario.ver && tab === 'inventario')
@@ -134,6 +136,13 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
             liquidaciones={liquidaciones} gastos={gastos} proyectos={proyectos}
             companyId={companyId ?? ''} hoy={hoy}
             permisos={permisos.finanzas} permisosReservas={permisos.reservas} cargando={propiedadesQ.isLoading}
+          />
+        )}
+        {tab === 'comisiones' && (
+          <ComisionesTab
+            propiedades={propiedades} proyectos={proyectos} reservas={reservas} contratos={contratos}
+            conceptos={conceptos} liquidaciones={liquidaciones} notas={notasCobro}
+            companyId={companyId ?? ''} hoy={hoy} permisos={permisos.finanzas}
           />
         )}
         {tab === 'inventario' && (
