@@ -3,6 +3,7 @@
 Migraciones:
 - `20261231001900_portal_accesos_por_miembro_y_str`: la selección, las altas y el estado STR. Reversa: `scripts/reversion-portal-accesos-str.sql`.
 - `20261231002000_portal_accesos_en_rls`: la base niega lo que la selección quita. Reversa: `scripts/reversion-portal-accesos-rls.sql`.
+- `20261231002300_portal_familia_en_pausa_por_renta`: mientras la unidad está rentada, la familia del propietario queda en pausa. Reversa: `scripts/reversion-portal-familia-en-pausa.sql`.
 
 ## Qué resuelve
 
@@ -55,6 +56,23 @@ La selección no sólo oculta pestañas: lo que el propietario le quitó a una p
   Se parchean en sitio, como `20261029000000`: el reemplazo se hace sólo si la llamada vieja aparece exactamente una vez. El post-vuelo exige que dueño, ACL, `SECURITY DEFINER` y `search_path` queden como estaban.
 - **El cobro con tarjeta** (`create-charge`, con `service_role`) aplica la misma regla en `residentePuedePagarCuota`: sin `cuenta` no se paga la cuota.
 
+## La familia del propietario, en pausa mientras la unidad está rentada (`20261231002300`)
+
+Regla de producto (escrita desde `20260825000000`, aplicada desde esta migración): **mientras la unidad tiene un arrendatario activo, la familia del propietario no entra al portal de esa unidad.** Vuelve sola, con lo que veía, cuando termina la renta.
+
+- **Cuándo empieza.** Al dar acceso al inquilino (en *Rentas*, o el personal en su pantalla de residentes). La solicitud aprobada sola no la pausa: hasta que el inquilino tiene acceso, la familia sigue entrando.
+- **Cuándo termina.** Cuando ya no queda ningún arrendatario activo en la unidad: el propietario le quita el acceso al inquilino, da de baja la renta, o el personal borra o desactiva la fila.
+- **A quién toca.** A los familiares cuyo núcleo es un dueño de la unidad (`unidades.cliente_id` o una fila `propietario` activa), o sea, la familia del propietario y la de cada copropietario. **No** toca a la familia del inquilino ni a los familiares sin núcleo (los asigna el personal).
+- **Cómo.** `unidad_residentes.suspendido_por_renta` + `activo = false`. Un trigger (`trg_unidad_residentes_familia_en_pausa`) lo mantiene, venga el cambio de donde venga. Como toda membresía del portal exige `activo = true` (`mis_unidades_ids`, `mis_unidad_roles`, `mis_proyectos_ids`, las RPC del portal, los avisos, `create-charge`), la pausa lo cierra todo sin tocar ninguna política.
+- **Con alguien en pausa:**
+  - reactivarlo a mano no sirve: el trigger lo vuelve a pausar;
+  - darlo de alta otra vez se rechaza (`PORTAL_FAMILIAR_EN_PAUSA`): pasaría al núcleo del inquilino y perdería la vuelta automática;
+  - el propietario sí puede quitarle el acceso o cambiar lo que verá al volver (**🔑 Accesos**).
+- **Lo que ve cada quien.**
+  - El propietario, en *Accesos de mi unidad*, sigue viendo a su familia, con el chip **⏸ En pausa · unidad rentada**. En *Rentas*, al dar acceso al inquilino, un aviso le dice cuántas personas de su familia quedan en pausa. Al quitarlo o dar de baja la renta, se le dice que su familia recupera el acceso.
+  - El familiar en pausa que no tiene otra unidad entra al portal de Condominios y ve **«Tu acceso está en pausa»**, con la unidad y por qué (`portal_mis_accesos_en_pausa()`), en vez de un portal vacío.
+- La renta de corto plazo (STR) no pausa a nadie: no hay arrendatario y el propietario no cede la unidad.
+
 ## Propuesta para el inquilino
 
 `accesosSugeridosInquilino` (en `src/lib/portalAccesos.ts`):
@@ -69,7 +87,8 @@ La selección no sólo oculta pestañas: lo que el propietario le quitó a una p
 | `portal_registrar_familiar(…, p_accesos)` | propietario | Alta de siempre (la de 6 argumentos, intacta) + la selección, en la misma transacción. Con inquilino activo y sin selección, hereda la del inquilino. |
 | `portal_registrar_inquilino(…, p_accesos)` | propietario | Ídem para el inquilino (nunca `str`). |
 | `portal_actualizar_accesos(unidad, cliente, accesos)` | propietario | Cambia la selección. Devuelve `{accesos, familiares_ajustados}`. |
-| `portal_accesos_de_unidad(unidad)` | propietario | Suma la columna `accesos`. |
+| `portal_accesos_de_unidad(unidad)` | propietario | Suma la columna `accesos` y, desde `20261231002300`, `suspendido_por_renta`. Lista también a la familia en pausa. |
+| `portal_mis_accesos_en_pausa()` | residente | Las unidades donde su acceso familiar está en pausa por la renta (`unidad_id`, `unidad`, `proyecto`). |
 | `portal_mis_unidades()` | residente | Suma `accesos` (su selección) y `servicio_str` (hay estado STR que **él** puede ver). |
 | `portal_str_estado_mes(unidad, 'AAAA-MM')` | propietario, o familiar con `str` | Datos crudos del mes; el cálculo lo hace el front con `resumenMes`. |
 
@@ -90,6 +109,7 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
 - `src/lib/portalTabs.ts` — `tabsVisiblesPortal(rol, ocultos, plan, accesos)` recorta por la selección.
 - `src/components/condominios/tabs/AccesosSelector.tsx` — checklist, chips y modal de edición.
 - `AccesosUnidadSection.tsx` (Mi Unidad) y `PortalRentasTab.tsx` (alta y edición del inquilino).
+- `src/lib/familiaEnPausa.ts` — cuenta a la familia del propietario con acceso y en pausa. `CondominiosClientPortal.tsx` explica la pausa; `session.ts` envía al familiar en pausa sin otras unidades al portal de Condominios.
 - `src/lib/portalServicios.ts` — `modulosDelCliente` (Condominios, Agua, STR) y `unidadConStr`.
 - `src/components/app/shell.tsx` — selector superior con N módulos.
 - `src/lib/portalStr.ts` + `src/domain/portal/estadoStr.ts` + `src/components/portal/StrClientPortal.tsx` — el estado STR. Usa `resumenMes` y `contenidoEstadoMensual`, los mismos del PDF de Finanzas.
@@ -103,7 +123,14 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
   - que ninguna política existente cambia y que la migración es idempotente;
   - que la reversión vuelve a la huella de antes;
   - 28 mutantes.
-- `src/__tests__/portalAccesosStrMigracion.test.ts`: guard estático (aislamiento de las RPC, sin contacto de huéspedes).
+- `supabase/tests/portal_familia_en_pausa/run.mjs`: cadena completa, sobre el escenario de `portal_accesos_rls`. Comprueba:
+  - el hueco antes (con inquilino, la familia del dueño entra);
+  - la migración idempotente, y que sin el paso que pausa lo existente el post-vuelo la aborta;
+  - la matriz de 8 personas × 36 objetos durante la renta (la familia en pausa no llega a nada; los demás, igual) y al terminarla (la familia vuelve exactamente a lo de antes);
+  - la vida de una renta con la sesión de cada persona: reactivar a mano, cambiar accesos, alta repetida, familiar nuevo, quitar, fin de la renta, alta y baja por el personal, arrendatario desactivado;
+  - que la reversión vuelve a la huella de antes;
+  - 11 mutantes.
+- `src/__tests__/portalAccesosStrMigracion.test.ts` y `portalFamiliaEnPausaMigracion.test.ts`: guards estáticos.
 - `src/lib/__tests__/portalAccesos.test.ts` y `portalStr.test.ts`: reglas puras y cálculo contra los datos de la suite.
 - Pantallas: `AccesosUnidadSection.test.tsx`, `PortalRentasTab.inquilino.test.tsx`, `StrClientPortal.test.tsx`, `shell.test.tsx` y `CondominiosClientPortal.modulos.test.tsx`.
 
@@ -113,6 +140,7 @@ Teléfono, email, notas ni fotos de los huéspedes. Tampoco el proveedor ni las 
 2. **Después el front.** El alta nueva siempre manda la selección (la RPC de 7 argumentos) y la pestaña STR llama a `portal_str_estado_mes`. Sin la migración, el alta fallaría y el botón STR no aparecería (`servicio_str` no llega).
 3. `20261231002000` (la RLS) puede ir con la anterior o después; no depende del front. `create-charge` lee `unidad_residentes.accesos`: el despliegue de funciones ya espera a las migraciones del mismo commit.
 4. Refrescar la huella de producción (`scripts/schema-drift/`) y `database.types.ts`.
+5. `20261231002300` (la pausa) va antes o con su front. El front publicado antes lista sólo a los activos: con la migración y sin el front nuevo, la familia en pausa desaparece de *Accesos de mi unidad* hasta que se publique.
 
 ## Límites conocidos
 

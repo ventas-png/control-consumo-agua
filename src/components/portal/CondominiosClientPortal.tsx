@@ -21,6 +21,7 @@ import { PortalCargosSaldoFavor } from './PortalCargosSaldoFavor'
 import { PortalMisTicketsTab } from '../condominios/tabs/PortalMisTicketsTab'
 import { PortalMiUnidadTab }   from '../condominios/tabs/PortalMiUnidadTab'
 import { EliminarCuenta } from '../perfil/EliminarCuenta'
+import { fetchMisAccesosEnPausa, type AccesoEnPausa } from '../../domain/portal/inquilinos'
 import { InstalarAppEnlace } from '../shared/InstalarApp'
 import { PortalVisitantesTab } from '../condominios/tabs/PortalVisitantesTab'
 import { PortalAnunciosTab }   from '../condominios/tabs/PortalAnunciosTab'
@@ -112,6 +113,7 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
       ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
   }, [tab])
   const [unidades, setUnidades]                   = useState<UnidadPortal[]>([])
+  const [accesosEnPausa, setAccesosEnPausa]       = useState<AccesoEnPausa[]>([])
   const [selectedUnidadId, setSelectedUnidadId]   = useState('')
   const [resolvedCompanyId, setResolvedCompanyId] = useState(currentUser.company_id ?? '')
   const [moneda, setMoneda]                       = useState('Q')
@@ -281,6 +283,16 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
     void marcarAnunciosLeidos(visibles, clienteId, resolvedCompanyId)
   }, [tab, loading, anuncios, unidades, selectedUnidadId, clienteId, resolvedCompanyId])
 
+  // Sin unidades: ¿es familia del propietario en pausa porque la unidad está
+  // rentada (20261231002300)? Entonces se le explica, en vez del genérico
+  // «sin unidades». Si la consulta falla, queda el genérico.
+  useEffect(() => {
+    if (loading || unidades.length > 0) return
+    let vigente = true
+    void fetchMisAccesosEnPausa().then(r => { if (vigente) setAccesosEnPausa(r) })
+    return () => { vigente = false }
+  }, [loading, unidades.length])
+
   // Pestañas que ve el residente en una unidad: por su rol, por lo que la
   // empresa apagó en ese condominio, por lo que incluye el plan de la empresa
   // y —familia o inquilino— por lo que el propietario le dio (lib/portalAccesos).
@@ -356,16 +368,34 @@ export function CondominiosClientPortal({ currentUser, onLogout }: Props) {
           maxWidth: '480px', width: '100%', textAlign: 'center',
           boxShadow: '0 24px 64px rgba(0,0,0,0.16)',
         }}>
-          <div style={{ fontSize: '56px', marginBottom: '20px' }}>🏢</div>
-          <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--at-ink)' }}>
-            Sin unidades asociadas
-          </h2>
-          <p style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--at-ink-2)', lineHeight: 1.6 }}>
-            No tiene unidades activas vinculadas a su cuenta en este condominio.
-          </p>
-          <p style={{ margin: '0 0 32px', fontSize: '13.5px', color: 'var(--at-ink-3)' }}>
-            Si cree que esto es un error, comuníquese con la administración.
-          </p>
+          {accesosEnPausa.length > 0 ? (
+            <>
+              <div style={{ fontSize: '56px', marginBottom: '20px' }}>⏸️</div>
+              <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--at-ink)' }}>
+                Tu acceso está en pausa
+              </h2>
+              <p style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--at-ink-2)', lineHeight: 1.6 }}>
+                {accesosEnPausa.map(a => a.proyecto ? `${a.unidad} (${a.proyecto})` : a.unidad).join(', ')}{' '}
+                {accesosEnPausa.length === 1 ? 'está rentada' : 'están rentadas'}. Mientras dure la renta, el acceso de la familia del propietario queda en pausa.
+              </p>
+              <p style={{ margin: '0 0 32px', fontSize: '13.5px', color: 'var(--at-ink-3)', lineHeight: 1.5 }}>
+                Lo recuperas automáticamente, con lo que veías, cuando termine la renta. Si tienes dudas, consulta con el propietario.
+              </p>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: '56px', marginBottom: '20px' }}>🏢</div>
+              <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--at-ink)' }}>
+                Sin unidades asociadas
+              </h2>
+              <p style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--at-ink-2)', lineHeight: 1.6 }}>
+                No tiene unidades activas vinculadas a su cuenta en este condominio.
+              </p>
+              <p style={{ margin: '0 0 32px', fontSize: '13.5px', color: 'var(--at-ink-3)' }}>
+                Si cree que esto es un error, comuníquese con la administración.
+              </p>
+            </>
+          )}
           <div style={{ background: 'var(--at-chip)', borderRadius: '12px', padding: '16px', fontSize: '13px', color: 'var(--at-ink-3)', marginBottom: '28px' }}>
             <strong style={{ color: 'var(--at-ink-2)' }}>Sesión activa:</strong> {currentUser.name}<br />{currentUser.email}
           </div>

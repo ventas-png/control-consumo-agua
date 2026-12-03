@@ -1283,7 +1283,7 @@ jobs:
           PGPORT_TEST: 55801
         run: supabase/tests/portal_accesos_str/run.sh
 
-      # 20261231002100: enlace de un solo uso del portal del residente. Lo emite y
+      # 20261231002200: enlace de un solo uso del portal del residente. Lo emite y
       # lo ve sólo el staff que administra la unidad; vale 7 días y una vez; el
       # preview y el reclamo son de service_role (la edge function pública). Al
       # usarse, actualiza o crea la ficha del propietario, lo vincula como
@@ -1498,6 +1498,19 @@ jobs:
       # binario y elige su propio puerto.
       - name: Accesos por persona del portal — en la RLS y en las RPC
         run: node supabase/tests/portal_accesos_rls/run.mjs
+
+      # 20261231002300: mientras la unidad tiene arrendatario activo, la familia
+      # del propietario (y la de cada copropietario) queda en pausa y vuelve sola
+      # al terminar la renta. Sobre la cadena completa y el escenario de
+      # portal_accesos_rls: el hueco antes (con inquilino, la familia del dueño
+      # entra), idempotente, sin el paso que pausa lo existente el post-vuelo
+      # aborta, la matriz de ocho personas × 36 objetos durante y después de la
+      # renta, la vida de una renta con la sesión de cada persona (reactivar a
+      # mano, cambiar accesos, alta repetida, familiar nuevo, quitar, fin, alta y
+      # baja por el personal, arrendatario desactivado), la reversión vuelve a la
+      # huella de antes, y 11 mutantes.
+      - name: Familia del propietario en pausa mientras la unidad está rentada
+        run: node supabase/tests/portal_familia_en_pausa/run.mjs
 
       # 20261104000650: el candado de plan (asambleas_digitales) de
       # puntos_asamblea y votos_asamblea buscaba la empresa en asambleas_digital

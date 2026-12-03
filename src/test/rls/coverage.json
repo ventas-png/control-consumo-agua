@@ -467,6 +467,26 @@
       ]
     },
     {
+      "nombre": "portal_mis_accesos_en_pausa",
+      "dominio": "familiares",
+      "porQue": "20261231002300 — lista las unidades donde quien entra tiene su acceso familiar en pausa por la renta; sin el filtro por su cliente revelaría el padrón de familiares de otros",
+      "garantia": "rol",
+      "evidencias": [
+        "anon",
+        "authenticated"
+      ]
+    },
+    {
+      "nombre": "unidad_familia_sincronizar_renta",
+      "dominio": "familiares",
+      "porQue": "20261231002300 — pausa o devuelve el acceso de la familia del propietario de cualquier unidad (la llama el trigger de unidad_residentes): EXECUTE revocado de PUBLIC, anon y authenticated",
+      "garantia": "privilegio",
+      "evidencias": [
+        "anon",
+        "authenticated"
+      ]
+    },
+    {
       "nombre": "portal_baja_renta",
       "dominio": "baja-renta",
       "porQue": "20260827000000 — dar de baja la autorización de renta de una unidad ajena revoca accesos de residentes de otro tenant",

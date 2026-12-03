@@ -27,6 +27,7 @@ import {
 } from '../../../lib/portalAccesos'
 import { tabsForRol, type PortalTab } from '../../../lib/portalTabs'
 import { AccesosChecklist, AccesosChips, EditarAccesosModal } from './AccesosSelector'
+import { familiaDelPropietario, personas } from '../../../lib/familiaEnPausa'
 import { ImageUploader } from '../../shared/ImageUploader'
 import { fileIcon } from '../../shared/FileUploader'
 import { uploadRentaDoc, removeRentaDocs } from '../../../domain/shared/storage'
@@ -639,6 +640,9 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
 
   // Acceso del inquilino al portal (self-service del propietario)
   const [inquilinos, setInquilinos]   = useState<AccesoDeUnidad[]>([])
+  // La familia del propietario: queda en pausa mientras el inquilino tenga
+  // acceso y lo recupera al terminar la renta (20261231002300).
+  const [familia, setFamilia]         = useState({ conAcceso: 0, enPausa: 0 })
   const [showInq, setShowInq]         = useState(false)
   const [formInq, setFormInq]         = useState<InquilinoForm>(blankInquilino())
   const [accesosInq, setAccesosInq]   = useState<PortalAcceso[]>([])
@@ -700,9 +704,10 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
 
   // Los accesos de la unidad traen al inquilino con lo que ve en el portal.
   const cargarInquilinos = useCallback(async () => {
-    if (!unidadId || !permiteArrendamiento) { setInquilinos([]); return }
+    if (!unidadId || !permiteArrendamiento) { setInquilinos([]); setFamilia({ conAcceso: 0, enPausa: 0 }); return }
     const { data } = await fetchAccesosDeUnidad(unidadId)
     setInquilinos(data.filter(a => a.tipo === 'arrendatario'))
+    setFamilia(familiaDelPropietario(data))
   }, [unidadId, permiteArrendamiento])
 
   useEffect(() => { cargarInquilinos() }, [cargarInquilinos])
@@ -765,7 +770,8 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
     notify({
       variant: 'success',
       title: 'Acceso otorgado',
-      text: 'Su inquilino ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad, con las secciones que marcaste.',
+      text: 'Su inquilino ya puede crear su cuenta en la app con su DPI/CUI, fecha de nacimiento y email, y verá únicamente esta unidad, con las secciones que marcaste.' +
+        (familia.conAcceso > 0 ? ` Tu familia (${personas(familia.conAcceso)}) quedó en pausa en esta unidad hasta que termine la renta.` : ''),
       duration: 5000,
     })
     cargarInquilinos()
@@ -774,7 +780,8 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
   async function removeInquilino(i: AccesoDeUnidad) {
     const r = await confirm({
       title: '¿Quitar acceso al inquilino?',
-      text: `${i.cliente_nombre} y los accesos de su núcleo familiar dejarán de ver esta unidad de inmediato. Sus cuentas no se eliminan.`,
+      text: `${i.cliente_nombre} y los accesos de su núcleo familiar dejarán de ver esta unidad de inmediato. Sus cuentas no se eliminan.` +
+        (familia.enPausa > 0 ? ` Tu familia (${personas(familia.enPausa)}) recupera su acceso, con lo que veía.` : ''),
       icon: 'warning', variant: 'danger', confirmText: 'Quitar acceso',
     })
     if (!r.isConfirmed) return
@@ -783,10 +790,11 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
     notify({
       variant: 'success',
       title: 'Acceso revocado',
-      text: familiaresRevocados > 0
-        ? `También se revocaron ${familiaresRevocados} acceso(s) de su núcleo familiar.`
-        : undefined,
-      duration: familiaresRevocados > 0 ? 3000 : 1400,
+      text: [
+        familiaresRevocados > 0 ? `También se revocaron ${familiaresRevocados} acceso(s) de su núcleo familiar.` : '',
+        familia.enPausa > 0 ? 'Tu familia recuperó su acceso a esta unidad.' : '',
+      ].filter(Boolean).join(' ') || undefined,
+      duration: familiaresRevocados > 0 || familia.enPausa > 0 ? 3000 : 1400,
     })
     cargarInquilinos()
   }
@@ -990,7 +998,9 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
       title: pendiente ? '¿Retirar la solicitud?' : '¿Dar de baja la autorización?',
       text: pendiente
         ? 'Tu solicitud dejará de estar en revisión. Podrás solicitar autorización de nuevo cuando quieras.'
-        : 'Tu unidad dejará de estar autorizada para renta. Si tu inquilino tiene acceso al portal, él y su núcleo familiar perderán el acceso de inmediato. Podrás solicitar autorización de nuevo cuando quieras.',
+        : 'Tu unidad dejará de estar autorizada para renta. Si tu inquilino tiene acceso al portal, él y su núcleo familiar perderán el acceso de inmediato' +
+          (familia.enPausa > 0 ? `, y tu familia (${personas(familia.enPausa)}) recuperará el suyo` : '') +
+          '. Podrás solicitar autorización de nuevo cuando quieras.',
       icon: 'warning', variant: 'danger',
       confirmText: pendiente ? 'Retirar solicitud' : 'Dar de baja',
     })
@@ -1003,7 +1013,8 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
       variant: 'success',
       title: pendiente ? 'Solicitud retirada' : 'Autorización dada de baja',
       text: inquilinoRevocado
-        ? `Se revocó el acceso del inquilino${familiaresRevocados > 0 ? ` y de ${familiaresRevocados} familiar${familiaresRevocados === 1 ? '' : 'es'} de su núcleo` : ''}.`
+        ? `Se revocó el acceso del inquilino${familiaresRevocados > 0 ? ` y de ${familiaresRevocados} familiar${familiaresRevocados === 1 ? '' : 'es'} de su núcleo` : ''}.` +
+          (familia.enPausa > 0 ? ' Tu familia recuperó su acceso a esta unidad.' : '')
         : undefined,
       duration: 2800,
     })
@@ -1356,6 +1367,11 @@ export function PortalRentasTab({ unidadId, unidadNombre, proyectoId, companyId,
                     Propuesto según quién paga cada servicio en la solicitud aprobada. Su familia no verá más que él.
                   </div>
                 </div>
+                {familia.conAcceso > 0 && (
+                  <div role="note" style={{ marginBottom: '16px', padding: '10px 12px', borderRadius: '10px', background: 'var(--at-warning-tint)', color: 'var(--at-warning-strong)', fontSize: '12.5px', lineHeight: 1.5 }}>
+                    ⏸ Mientras tu inquilino tenga acceso, <strong>tu familia ({personas(familia.conAcceso)})</strong> queda en pausa: no entrará al portal de esta unidad. Recupera su acceso, con lo que ve hoy, cuando quites el acceso al inquilino o des de baja la renta.
+                  </div>
+                )}
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                   <button onClick={() => setShowInq(false)} style={{ padding: '9px 20px', background: 'var(--at-chip)', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: 'var(--at-ink-2)' }}>Cancelar</button>
                   <button onClick={saveInquilino} disabled={savingInq} style={{ padding: '9px 22px', background: 'var(--at-accent-hover)', color: 'white', border: 'none', borderRadius: '8px', cursor: savingInq ? 'not-allowed' : 'pointer', fontWeight: 600, fontSize: '13px', opacity: savingInq ? 0.7 : 1 }}>

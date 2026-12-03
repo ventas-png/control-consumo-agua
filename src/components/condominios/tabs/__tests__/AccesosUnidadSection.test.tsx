@@ -101,6 +101,32 @@ describe('AccesosUnidadSection — qué ve cada persona', () => {
     await waitFor(() => expect(h.actualizarAccesos).toHaveBeenCalledWith('u1', 'cl1', ['tickets', 'str']))
   })
 
+  it('con la unidad rentada, su familia se sigue listando «en pausa» y puede cambiar lo que verá al volver', async () => {
+    h.fetchAccesosDeUnidad.mockResolvedValue({
+      data: [
+        persona({ id: 'ur0', cliente_id: 'inq', tipo: 'arrendatario', nucleo_cliente_id: null, cliente_nombre: 'Inquilino T', accesos: ['tickets'] }),
+        persona({ activo: false, suspendido_por_renta: true, accesos: ['reservas'] }),
+        persona({ id: 'ur2', cliente_id: 'cl2', activo: false, suspendido_por_renta: false, cliente_nombre: 'Baja vieja' }),
+      ],
+      error: null,
+    })
+    render(<AccesosUnidadSection unidadId="u1" tabsDelPropietario={tabsForRol('propietario')} tieneStr />)
+    expect(await screen.findByText('⏸ En pausa · unidad rentada')).toBeTruthy()
+    expect(screen.getByText(/Tu familia \(1 persona\) está en pausa hasta que termine la renta/)).toBeTruthy()
+    expect(screen.getByText(/Recupera su acceso solo, con lo que ve hoy, cuando termine la renta/)).toBeTruthy()
+    // Inactivo por otra razón: no se lista.
+    expect(screen.queryByText(/Baja vieja/)).toBeNull()
+
+    // Es de SU familia: se le ofrece lo de la familia (con STR), no el tope del inquilino.
+    const botones = screen.getAllByRole('button', { name: /Accesos$/ })
+    fireEvent.click(botones[botones.length - 1])
+    const modal = screen.getByRole('dialog', { name: 'Accesos de Ana' })
+    expect(within(modal).getByText(/esto es lo que verá cuando termine la renta/)).toBeTruthy()
+    fireEvent.click(within(modal).getByRole('checkbox', { name: /Estado mensual STR/ }))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Guardar accesos' }))
+    await waitFor(() => expect(h.actualizarAccesos).toHaveBeenCalledWith('u1', 'cl1', ['reservas', 'str']))
+  })
+
   it('el error del servidor se muestra sin el prefijo técnico', async () => {
     h.fetchAccesosDeUnidad.mockResolvedValue({ data: [persona({ accesos: null })], error: null })
     h.actualizarAccesos.mockResolvedValueOnce({ accesos: [], familiaresAjustados: 0, error: 'PORTAL_ACCESO_FUERA_DEL_INQUILINO: la familia del inquilino sólo puede ver lo que ve el inquilino.' })

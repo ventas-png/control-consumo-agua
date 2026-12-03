@@ -105,6 +105,12 @@ export interface AccesoDeUnidad {
   tiene_cuenta: boolean
   /** Qué ve en el portal; null = lo de siempre para su rol (20261231001900). */
   accesos: PortalAcceso[] | null
+  /**
+   * Familia del propietario en pausa porque la unidad está rentada
+   * (20261231002300): activo = false hasta que termine la renta. Ausente con
+   * una base todavía sin esa migración.
+   */
+  suspendido_por_renta?: boolean
 }
 
 /** Todos los accesos no-propietario de una unidad PROPIA (0 filas si no es del llamante). */
@@ -186,4 +192,28 @@ export async function quitarFamiliar(
     p_cliente_id: clienteId,
   })
   return { error: error?.message ?? null }
+}
+
+// ── Familia en pausa por la renta (20261231002300) ───────────────────────────
+
+/** Unidad donde quien entra tiene su acceso familiar en pausa por la renta. */
+export interface AccesoEnPausa {
+  unidad_id: string
+  unidad: string
+  proyecto: string | null
+}
+
+/**
+ * Las unidades donde el residente que entra es familiar del propietario y su
+ * acceso está en pausa porque la unidad está rentada. Vacío si no tiene
+ * ninguna, si es personal, o si la base todavía no tiene la RPC.
+ */
+export async function fetchMisAccesosEnPausa(): Promise<AccesoEnPausa[]> {
+  try {
+    const { data, error } = await supabase.rpc('portal_mis_accesos_en_pausa')
+    if (error || !Array.isArray(data)) return []
+    return data as AccesoEnPausa[]
+  } catch {
+    return []   // sin red: queda el «sin unidades» de siempre
+  }
 }

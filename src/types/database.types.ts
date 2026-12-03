@@ -23377,6 +23377,7 @@ export type Database = {
           nucleo_cliente_id: string | null
           project_id: string
           responsable_pago: boolean
+          suspendido_por_renta: boolean
           tipo: string
           unidad_id: string
           updated_at: string
@@ -23392,6 +23393,7 @@ export type Database = {
           nucleo_cliente_id?: string | null
           project_id: string
           responsable_pago?: boolean
+          suspendido_por_renta?: boolean
           tipo?: string
           unidad_id: string
           updated_at?: string
@@ -23407,6 +23409,7 @@ export type Database = {
           nucleo_cliente_id?: string | null
           project_id?: string
           responsable_pago?: boolean
+          suspendido_por_renta?: boolean
           tipo?: string
           unidad_id?: string
           updated_at?: string
@@ -27810,6 +27813,7 @@ export type Database = {
           created_at: string
           id: string
           nucleo_cliente_id: string
+          suspendido_por_renta: boolean
           tiene_cuenta: boolean
           tipo: string
         }[]
@@ -27887,6 +27891,14 @@ export type Database = {
           solicitado_at: string
           solicitud_id: string
           tipo: string
+        }[]
+      }
+      portal_mis_accesos_en_pausa: {
+        Args: never
+        Returns: {
+          proyecto: string
+          unidad: string
+          unidad_id: string
         }[]
       }
       portal_mis_unidades: { Args: never; Returns: Json[] }
