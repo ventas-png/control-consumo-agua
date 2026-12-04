@@ -32,11 +32,13 @@ interface Props {
   revisiones?: RevisionInventarioRenta[]
   /** Puede editar propiedades: fija cada cuánto se revisa el inventario. */
   puedeProgramar?: boolean
+  /** La persona en sesión (para su aviso de revisión por correo). */
+  usuarioId?: string
 }
 
 type Filtro = 'todos' | 'reemplazo' | EstadoArticuloRenta
 
-export default function InventarioTab({ propiedades, proyectos = [], inventario, companyId, moneda, hoy, permisos, revisiones = [], puedeProgramar = false }: Props) {
+export default function InventarioTab({ propiedades, proyectos = [], inventario, companyId, moneda, hoy, permisos, revisiones = [], puedeProgramar = false, usuarioId }: Props) {
   const [propiedadId, setPropiedadId] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [buscar, setBuscar] = useState('')
@@ -121,7 +123,7 @@ export default function InventarioTab({ propiedades, proyectos = [], inventario,
 
           <RevisionesPanel
             propiedadId={propiedadId} propiedades={propiedades} proyectos={proyectos} inventario={inventario} revisiones={revisiones}
-            companyId={companyId} moneda={moneda} hoy={hoy} puedeRevisar={permisos.editar} puedeProgramar={puedeProgramar}
+            companyId={companyId} moneda={moneda} hoy={hoy} puedeRevisar={permisos.editar} puedeProgramar={puedeProgramar} usuarioId={usuarioId}
             onElegirPropiedad={setPropiedadId} />
 
           <div style={barraFiltros}>

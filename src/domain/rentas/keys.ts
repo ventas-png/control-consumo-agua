@@ -7,6 +7,7 @@ export const rentasKeys = {
   contratos: (companyId?: string) => [...rentasKeys.all, 'contratos', companyId ?? null] as const,
   inventario: (companyId?: string) => [...rentasKeys.all, 'inventario', companyId ?? null] as const,
   revisionesInventario: (companyId?: string) => [...rentasKeys.all, 'inventario_revisiones', companyId ?? null] as const,
+  avisoRevisionCorreo: (userId?: string) => [...rentasKeys.all, 'aviso_revision_correo', userId ?? null] as const,
   conceptos: (companyId?: string) => [...rentasKeys.all, 'conceptos', companyId ?? null] as const,
   liquidaciones: (companyId?: string) => [...rentasKeys.all, 'liquidaciones', companyId ?? null] as const,
   gastos: (companyId?: string) => [...rentasKeys.all, 'gastos', companyId ?? null] as const,

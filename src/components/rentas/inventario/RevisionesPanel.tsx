@@ -2,8 +2,8 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import type { ArticuloInventarioRenta, PropiedadRenta, Proyecto, RevisionInventarioRenta } from '../../../types'
 import { mensajeErrorRentas } from '../../../domain/rentas/logica'
 import { OPCIONES_PERIODICIDAD, situacionRevision, ultimasRevisiones, type SituacionRevision } from '../../../domain/rentas/inventarioRevision'
-import { usePropiedadesRentaMutations } from '../../../domain/rentas/mutations'
-import { fetchItemsRevisionInventario } from '../../../domain/rentas/queries'
+import { useAvisoRevisionCorreoMutation, usePropiedadesRentaMutations } from '../../../domain/rentas/mutations'
+import { fetchItemsRevisionInventario, useAvisoRevisionCorreoQuery } from '../../../domain/rentas/queries'
 import { formatFechaCalendario } from '../../../lib/format'
 import { notify } from '../../shared/Dialog'
 import { Button } from '../../shared/Button'
@@ -34,6 +34,8 @@ interface Props {
   puedeRevisar: boolean
   /** Puede editar propiedades → puede fijar cada cuánto se revisa. */
   puedeProgramar: boolean
+  /** La persona en sesión: puede pedir que el aviso de «toca revisar» le llegue por correo. */
+  usuarioId?: string
   onElegirPropiedad: (id: string) => void
 }
 
@@ -76,8 +78,42 @@ function Periodicidad({ propiedad, companyId }: { propiedad: PropiedadRenta; com
   )
 }
 
+/**
+ * «Avisarme por correo»: es de la PERSONA, no de la propiedad. Vale para todas
+ * las propiedades que ella puede revisar; el correo sale una vez por cada
+ * revisión que toca (cron enqueue_avisos_revision_inventario).
+ */
+function AvisoPorCorreo({ companyId, usuarioId }: { companyId: string; usuarioId: string }) {
+  const { data: activo = false, isLoading } = useAvisoRevisionCorreoQuery(usuarioId)
+  const cambiar = useAvisoRevisionCorreoMutation(companyId, usuarioId)
+  const alternar = async (valor: boolean) => {
+    try {
+      await cambiar.mutateAsync(valor)
+      notify({
+        variant: 'success', duration: 2500,
+        title: valor ? 'Aviso por correo activado' : 'Aviso por correo desactivado',
+        text: valor ? 'Te escribiremos a tu correo de acceso cuando toque revisar una propiedad.' : undefined,
+      })
+    } catch (e) {
+      notify({ variant: 'error', title: 'No se pudo guardar', text: mensajeErrorRentas(e, 'Intenta de nuevo.') })
+    }
+  }
+  return (
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', marginTop: '0.75rem' }}>
+      <input type="checkbox" checked={activo} disabled={isLoading || cambiar.isPending}
+        onChange={e => void alternar(e.target.checked)} style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0 }} />
+      <span>
+        <span style={{ display: 'block', fontWeight: 600 }}>Avisarme por correo cuando toque revisar</span>
+        <span style={{ ...tenue, display: 'block' }}>
+          Te llega a tu correo de acceso, una vez por cada revisión que toque, por las propiedades que puedes revisar.
+        </span>
+      </span>
+    </label>
+  )
+}
+
 export function RevisionesPanel({
-  propiedadId, propiedades, proyectos, inventario, revisiones, companyId, moneda, hoy, puedeRevisar, puedeProgramar, onElegirPropiedad,
+  propiedadId, propiedades, proyectos, inventario, revisiones, companyId, moneda, hoy, puedeRevisar, puedeProgramar, usuarioId, onElegirPropiedad,
 }: Props) {
   const [revisando, setRevisando] = useState(false)
   const [verTodas, setVerTodas] = useState(false)
@@ -180,6 +216,8 @@ export function RevisionesPanel({
           )}
         </div>
       )}
+
+      {puedeRevisar && usuarioId && <AvisoPorCorreo companyId={companyId} usuarioId={usuarioId} />}
 
       {historial.length > 0 && (
         <div style={{ marginTop: '0.9rem' }}>

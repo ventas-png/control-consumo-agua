@@ -103,6 +103,28 @@ export function useRevisionesInventarioQuery(companyId?: string, enabled = true)
   })
 }
 
+/**
+ * ¿Esta persona activó el aviso de revisión por correo? (20261231002700). La
+ * fila es suya: existe = activado. Sin la tabla (front antes que la migración)
+ * se lee como desactivado.
+ */
+export function useAvisoRevisionCorreoQuery(userId?: string, enabled = true) {
+  return useQuery({
+    queryKey: rentasKeys.avisoRevisionCorreo(userId),
+    queryFn: async () => {
+      try {
+        const filas = await runQuery<{ user_id: string }[]>((signal) =>
+          supabase.from('rentas_inventario_avisos_correo').select('user_id').eq('user_id', userId ?? '')
+            .abortSignal(signal).overrideTypes<{ user_id: string }[], { merge: false }>())
+        return (filas ?? []).length > 0
+      } catch {
+        return false
+      }
+    },
+    enabled: !!userId && enabled,
+  })
+}
+
 /** Los artículos de UNA revisión (para su acta). Se piden al imprimir, no al abrir la pestaña. */
 export async function fetchItemsRevisionInventario(revisionId: string): Promise<RevisionInventarioItem[]> {
   return (await runQuery<RevisionInventarioItem[]>((signal) =>

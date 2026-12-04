@@ -101,6 +101,31 @@ export function useRegistrarRevisionInventario(companyId?: string) {
 }
 
 /**
+ * Activa o desactiva, para la persona que lo pide, el aviso de revisión de
+ * inventario por correo (20261231002700). Activar = crear su fila; desactivar =
+ * borrarla. La RLS sólo deja tocar la propia.
+ */
+export function useAvisoRevisionCorreoMutation(companyId?: string, userId?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (activar: boolean) => {
+      if (!companyId || !userId) throw new QueryError('Sesión incompleta')
+      if (activar) {
+        await runQuery<{ user_id: string }[]>((signal) =>
+          supabase.from('rentas_inventario_avisos_correo')
+            .upsert({ user_id: userId, company_id: companyId } as never, { onConflict: 'user_id', ignoreDuplicates: true })
+            .select('user_id').abortSignal(signal))
+      } else {
+        await runQuery<{ user_id: string }[]>((signal) =>
+          supabase.from('rentas_inventario_avisos_correo').delete().eq('user_id', userId).select('user_id').abortSignal(signal))
+      }
+      return activar
+    },
+    onSuccess: (activo) => { qc.setQueryData(rentasKeys.avisoRevisionCorreo(userId), activo) },
+  })
+}
+
+/**
  * Retira fotos del inventario del bucket. Va DESPUÉS de guardar o borrar la
  * fila: la policy no deja borrar una foto que alguna fila nombra todavía. Sin
  * esperar ni avisar: si falla queda un archivo huérfano, nunca un artículo roto.
