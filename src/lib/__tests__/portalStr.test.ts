@@ -83,7 +83,8 @@ describe('calcularEstadoStr con la unidad en Manejo de Rentas', () => {
     expect(c.resumen.comisionPct).toBe(15)
     expect(c.resumen.comision).toBe(135)
     expect(c.resumen.gastosPropietario).toBe(50)
-    expect(c.resumen.pagoPropietario).toBe(715)
+    // La comisión calculada no se resta sola: cuenta cuando la administradora la registra como gasto.
+    expect(c.resumen.pagoPropietario).toBe(850)
     expect(c.resumen.reservasSinDesglose).toBe(1)
     expect(c.resumen.cancelaciones).toBe(1)
   })

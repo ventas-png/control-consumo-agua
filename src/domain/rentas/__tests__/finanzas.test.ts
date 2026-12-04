@@ -43,8 +43,8 @@ const LIQUIDACIONES: LiquidacionRenta[] = HOJA.map(([r, h, a]) => ({
 }))
 const propiedad = (extra: Partial<PropiedadRenta> = {}): PropiedadRenta =>
   ({ id: 'p1', company_id: 'c1', nombre: 'Apto 1D SQ', tipo_renta: 'corto_plazo', estado: 'activa', comision_pct: null, ...extra }) as PropiedadRenta
-const gasto = (fecha: string, monto: number, a_cargo_de: GastoRenta['a_cargo_de'] = 'propietario'): GastoRenta =>
-  ({ id: `g${fecha}${monto}`, company_id: 'c1', propiedad_id: 'p1', fecha, categoria: 'limpieza', descripcion: 'x', proveedor: null, monto, moneda: 'USD', a_cargo_de, notas: null, created_at: '', updated_at: '' })
+const gasto = (fecha: string, monto: number, a_cargo_de: GastoRenta['a_cargo_de'] = 'propietario', categoria: GastoRenta['categoria'] = 'limpieza'): GastoRenta =>
+  ({ id: `g${fecha}${monto}${categoria}`, company_id: 'c1', propiedad_id: 'p1', fecha, categoria, descripcion: 'x', proveedor: null, monto, moneda: 'USD', a_cargo_de, notas: null, created_at: '', updated_at: '' })
 const mes = (extra: Partial<Parameters<typeof resumenMes>[0]> = {}) => resumenMes({
   propiedad: propiedad(), mes: '2026-02', reservas: RESERVAS, contratos: [], gastos: [], conceptos: CONCEPTOS,
   liquidaciones: liquidacionesPorReserva(LIQUIDACIONES), ...extra,
@@ -114,17 +114,45 @@ describe('resumenMes — la hoja de febrero', () => {
     expect(r.totalHuesped).toBe(1617.59)
     expect(r.reservasSinDesglose).toBe(0)
   })
-  it('estado del propietario: acreditado − comisión − sus gastos; la administradora absorbe los suyos', () => {
+  it('estado del propietario: ingresos − gastos a su cargo; la comisión calculada NO se resta sola', () => {
     const r = mes({
       propiedad: propiedad({ comision_pct: 20 }),
       gastos: [gasto('2026-02-03', 100), gasto('2026-02-20', 30, 'administradora'), gasto('2026-03-01', 999)],
     })
     expect(r.comision).toBe(279.2)
+    expect(r.comisionRegistrada).toBe(0)
+    expect(r.comisionPorRegistrar).toBe(279.2)
     expect(r.gastosPropietario).toBe(100)
     expect(r.gastosAdministradora).toBe(30)
+    expect(r.pagoPropietario).toBe(1296.01)
+    expect(r.ingresoAdministradora).toBe(-30)
+    expect(r.utilidad).toBe(1266.01)
+  })
+  it('la comisión registrada como gasto del propietario se descuenta como cualquier gasto', () => {
+    const r = mes({
+      propiedad: propiedad({ comision_pct: 20 }),
+      gastos: [gasto('2026-02-03', 100), gasto('2026-02-20', 30, 'administradora'), gasto('2026-02-28', 279.2, 'propietario', 'comision')],
+    })
+    expect(r.comisionRegistrada).toBe(279.2)
+    expect(r.comisionPorRegistrar).toBe(0)
+    expect(r.gastosPropietario).toBe(379.2)
+    // Registrada, el estado final es el de siempre: acreditado − comisión − sus gastos.
     expect(r.pagoPropietario).toBe(1016.81)
     expect(r.ingresoAdministradora).toBe(249.2)
-    expect(r.utilidad).toBe(1266.01)
+    expect(r.utilidad).toBe(986.81)
+  })
+  it('registrada en parte, falta lo demás; la de otro mes o a cargo de la administradora no cuenta como registrada', () => {
+    const r = mes({
+      propiedad: propiedad({ comision_pct: 20 }),
+      gastos: [
+        gasto('2026-02-28', 200, 'propietario', 'comision'), gasto('2026-03-02', 79.2, 'propietario', 'comision'),
+        gasto('2026-02-27', 10, 'administradora', 'comision'),
+      ],
+    })
+    expect(r.comisionRegistrada).toBe(200)
+    expect(r.comisionPorRegistrar).toBe(79.2)
+    expect(r.pagoPropietario).toBe(1196.01)
+    expect(r.gastosAdministradora).toBe(10)
   })
   it('una reserva sin desglose suma su monto total y se avisa', () => {
     const r = mes({ reservas: [...RESERVAS, reserva('DIRECTA', '2026-02-10', '2026-02-12', 3, { monto_total: 200 })] })
@@ -177,7 +205,7 @@ describe('contratos en el mes', () => {
       propiedad: propiedad({ tipo_renta: 'largo_plazo', comision_pct: 10 }), mes: '2026-02', reservas: [],
       contratos: [contrato()], gastos: [], conceptos: CONCEPTOS, liquidaciones: new Map(),
     })
-    expect(r).toMatchObject({ acreditado: 800, rentaContratos: 800, comision: 80, pagoPropietario: 720, nochesOcupadas: 28, ocupacionPct: 100 })
+    expect(r).toMatchObject({ acreditado: 800, rentaContratos: 800, comision: 80, comisionPorRegistrar: 80, pagoPropietario: 800, nochesOcupadas: 28, ocupacionPct: 100 })
   })
   it('un contrato que termina a mitad de mes ocupa hasta su último día', () => {
     const r = resumenMes({
@@ -221,7 +249,8 @@ describe('contrato de administración: la comisión por tramos de fechas', () =>
       + (base('HMWDKFWMPQ') + base('HM5S2ZQJ8N')) * 10 / 100) * 100) / 100
     expect(r.comision).toBeCloseTo(esperado, 2)
     expect(r.comisionPct).toBeNull()
-    expect(r.pagoPropietario).toBeCloseTo(r.acreditado - esperado, 2)
+    expect(r.comisionPorRegistrar).toBeCloseTo(esperado, 2)
+    expect(r.pagoPropietario).toBe(r.acreditado)
     expect(etiquetaComisionPct(r.comisionPct)).toBe(' (varias tasas)')
   })
 
@@ -251,7 +280,10 @@ describe('resumenCarteraMes', () => {
     const c = resumenCarteraMes([propiedad({ comision_pct: 20 }), otra, inactiva], '2026-02', RESERVAS, [], [gasto('2026-02-03', 100)],
       CONCEPTOS, liquidacionesPorReserva(LIQUIDACIONES))
     expect(c.filas.map(f => f.resumen.acreditado)).toEqual([1396.01, 0, 0])
-    expect(c.total).toMatchObject({ dias: 56, nochesOcupadas: 23, ocupacionPct: 41, acreditado: 1396.01, comision: 279.2, pagoPropietario: 1016.81 })
+    expect(c.total).toMatchObject({
+      dias: 56, nochesOcupadas: 23, ocupacionPct: 41, acreditado: 1396.01, comision: 279.2,
+      comisionRegistrada: 0, comisionPorRegistrar: 279.2, pagoPropietario: 1296.01,
+    })
   })
 })
 
@@ -295,7 +327,7 @@ describe('tendencia', () => {
   const puntos = tendenciaMeses([propiedad({ comision_pct: 20 })], '2026-03', 3, RESERVAS, [], [gasto('2026-02-03', 100)], CONCEPTOS, liq)
   it('un punto por mes, del más antiguo al más reciente, con el mismo cálculo del mes', () => {
     expect(puntos.map(p => p.mes)).toEqual(['2026-01', '2026-02', '2026-03'])
-    expect(puntos[1]).toMatchObject({ dias: 28, nochesOcupadas: 23, ocupacionPct: 82, estadias: 5, acreditado: 1396.01, gastos: 100, pagoPropietario: 1016.81, ingresoPorNoche: 60.7 })
+    expect(puntos[1]).toMatchObject({ dias: 28, nochesOcupadas: 23, ocupacionPct: 82, estadias: 5, acreditado: 1396.01, gastos: 100, pagoPropietario: 1296.01, ingresoPorNoche: 60.7 })
     expect(puntos[0]).toMatchObject({ acreditado: 0, nochesOcupadas: 0, ingresoPorNoche: null })
   })
   it('sólo cuentan las reservas de las propiedades pedidas', () => {

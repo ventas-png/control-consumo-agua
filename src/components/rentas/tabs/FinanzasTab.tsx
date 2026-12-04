@@ -16,6 +16,7 @@ import { StatTile } from '../../shared/StatTile'
 import type { PermisosModulo } from '../RentasSection'
 import { ConceptosModal } from '../finanzas/ConceptosModal'
 import { GastosPanel } from '../finanzas/GastosPanel'
+import { EstadoPropietario } from '../finanzas/EstadoPropietario'
 import { IngresosMes, OcupacionMes } from '../finanzas/Graficas'
 import { ImportarReservasModal } from '../finanzas/ImportarReservasModal'
 import { SelectMoneda } from '../finanzas/SelectMoneda'
@@ -43,12 +44,12 @@ interface Props {
 }
 
 const num = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const
-const tarjeta = { border: '1px solid var(--at-line)', borderRadius: '10px', padding: '1rem', background: 'var(--at-surface)', minWidth: 0 } as const
 
 /**
  * Finanzas de Rentas: el mes de la cartera y, por propiedad, la hoja que las
  * administradoras llevan en Excel —calendario día por día con el desglose de
- * cada reserva, ocupación, ingresos— más gastos y el estado del propietario.
+ * cada reserva, ocupación, ingresos— más gastos y el estado del propietario
+ * (ingresos − gastos a su cargo; la comisión cuenta cuando se registra como gasto).
  */
 export default function FinanzasTab({
   propiedades, reservas, contratos, conceptos, liquidaciones, gastos, cargos = [], proyectos, companyId, hoy,
@@ -195,10 +196,10 @@ export default function FinanzasTab({
             <StatTile label="Cancelaciones" value={cartera.total.cancelaciones} icon="🚫"
               hint={cartera.total.ingresoCancelaciones > 0 ? `${$(cartera.total.ingresoCancelaciones)} quedaron a favor` : 'Nada quedó a favor'} />
             <StatTile label="Comisión de administración" value={$(cartera.total.comision)} icon="🏢"
-              hint={cartera.total.gastosAdministradora > 0 ? `Neto ${$(cartera.total.ingresoAdministradora)} tras gastos propios` : 'Lo que cobra la administradora'} />
+              hint={cartera.total.comisionPorRegistrar > 0 ? `Calculada; ${$(cartera.total.comisionPorRegistrar)} por registrar como gasto` : 'Calculada y registrada como gasto'} />
             <StatTile label="Gastos" value={$(cartera.total.gastosPropietario + cartera.total.gastosAdministradora)} icon="🧾"
               hint={`${$(cartera.total.gastosPropietario)} a cargo de propietarios`} />
-            <StatTile label="Acreditación a recibir en cuenta" value={$(cartera.total.pagoPropietario)} icon="🤝" hint="Acreditado − comisión − sus gastos" />
+            <StatTile label="Acreditación a recibir en cuenta" value={$(cartera.total.pagoPropietario)} icon="🤝" hint="Acreditado − gastos a cargo de propietarios" />
           </div>
           <div className="table-scroll-wrapper">
             <table className="table-cards-on-mobile" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -228,7 +229,10 @@ export default function FinanzasTab({
                       {r.cancelaciones}{r.ingresoCancelaciones > 0 && <div style={tenue}>{$(r.ingresoCancelaciones)} a favor</div>}
                     </td>
                     <td data-label="Acreditado" style={{ ...td, ...num }}>{$(r.acreditado)}</td>
-                    <td data-label="Comisión" style={{ ...td, ...num }}>{r.comisionPct !== 0 ? $(r.comision) : <span style={tenue}>sin %</span>}</td>
+                    <td data-label="Comisión" style={{ ...td, ...num }}>
+                      {r.comisionPct !== 0 ? $(r.comision) : <span style={tenue}>sin %</span>}
+                      {r.comisionPorRegistrar > 0 && <div style={tenue}>{$(r.comisionPorRegistrar)} por registrar</div>}
+                    </td>
                     <td data-label="Gastos" style={{ ...td, ...num }}>{$(r.gastosPropietario + r.gastosAdministradora)}</td>
                     <td data-label="Acreditación a recibir en cuenta" style={{ ...td, ...num, fontWeight: 600 }}>{$(r.pagoPropietario)}</td>
                     <td style={{ ...td, textAlign: 'right' }}>
@@ -253,34 +257,10 @@ export default function FinanzasTab({
               hint={propiedad.propietario_nombre ?? 'Sin propietario registrado'} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-            <OcupacionMes r={detalle.resumen} />
-            <IngresosMes r={detalle.resumen} moneda={moneda} />
-            <section style={tarjeta} aria-label="Estado del propietario">
-              <h3 style={{ margin: '0 0 0.75rem', fontSize: '14px' }}>Estado del propietario</h3>
-              <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.4rem 1rem', margin: 0, fontSize: '13px' }}>
-                <dt>Acreditación del mes</dt><dd style={{ margin: 0, ...num }}>{$(detalle.resumen.acreditado)}</dd>
-                {detalle.resumen.ingresoCancelaciones > 0 && <>
-                  <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye ingresos por cancelación</dt>
-                  <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.ingresoCancelaciones)}</dd>
-                </>}
-                {detalle.resumen.adicionalesCobrados + detalle.resumen.reclamosCobrados > 0 && <>
-                  <dt style={{ ...tenue, paddingLeft: '0.75rem' }}>incluye adicionales y reclamos cobrados</dt>
-                  <dd style={{ ...tenue, margin: 0, ...num }}>{$(detalle.resumen.adicionalesCobrados + detalle.resumen.reclamosCobrados)}</dd>
-                </>}
-                <dt>− Comisión de administración{etiquetaComisionPct(detalle.resumen.comisionPct)}</dt>
-                <dd style={{ margin: 0, ...num }}>{$(detalle.resumen.comision)}</dd>
-                <dt>− Gastos a su cargo</dt><dd style={{ margin: 0, ...num }}>{$(detalle.resumen.gastosPropietario)}</dd>
-                <dt style={{ borderTop: '1px solid var(--at-line)', paddingTop: '0.5rem', fontWeight: 700 }}>Acreditación a recibir en cuenta</dt>
-                <dd style={{ margin: 0, ...num, borderTop: '1px solid var(--at-line)', paddingTop: '0.5rem', fontWeight: 700 }}>{$(detalle.resumen.pagoPropietario)}</dd>
-              </dl>
-              <p style={{ ...tenue, margin: '0.75rem 0 0' }}>
-                {detalle.resumen.comisionPct === 0
-                  ? 'Esta propiedad no tiene comisión: registra su contrato de administración en Contratos o un % en Propiedades.'
-                  : `La comisión se calcula sobre ${$(detalle.resumen.baseComision)} (los conceptos marcados «Comisión»).`}
-                {detalle.resumen.gastosAdministradora > 0 && ` La administradora absorbe ${$(detalle.resumen.gastosAdministradora)} en gastos: le quedan ${$(detalle.resumen.ingresoAdministradora)}.`}
-              </p>
-            </section>
+          {/* Ocupación angosta e ingresos a lo ancho: los conceptos se leen enteros. En el teléfono, una debajo de la otra. */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
+            <div style={{ flex: '1 1 260px', minWidth: 0, display: 'grid' }}><OcupacionMes r={detalle.resumen} /></div>
+            <div style={{ flex: '2.4 1 440px', minWidth: 0, display: 'grid' }}><IngresosMes r={detalle.resumen} moneda={moneda} /></div>
           </div>
 
           {propiedad.tipo_renta === 'corto_plazo' && (
@@ -372,7 +352,19 @@ export default function FinanzasTab({
             </section>
           )}
 
-          <GastosPanel propiedad={propiedad} gastos={detalle.gastosMes} mes={mes} hoy={hoy} companyId={companyId} moneda={moneda} permisos={permisos} />
+          {/* Abajo, lo que se va registrando y el resultado: ingresos − gastos a su cargo. */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-start' }}>
+            <div style={{ flex: '2 1 440px', minWidth: 0 }}>
+              <GastosPanel propiedad={propiedad} gastos={detalle.gastosMes} mes={mes} hoy={hoy} companyId={companyId} moneda={moneda} permisos={permisos}
+                comisionSugerida={detalle.resumen.comisionPorRegistrar > 0 ? {
+                  monto: detalle.resumen.comisionPorRegistrar,
+                  descripcion: `Comisión de administración${etiquetaComisionPct(detalle.resumen.comisionPct)} · ${nombreMes(mes)}`,
+                } : null} />
+            </div>
+            <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+              <EstadoPropietario r={detalle.resumen} gastos={detalle.gastosMes} moneda={moneda} />
+            </div>
+          </div>
         </>
       )}
 

@@ -272,7 +272,7 @@ export interface LiquidacionRenta {
 
 export type TipoCancelacionRenta = 'penalizacion' | 'reembolso_parcial' | 'reembolso_total'
 
-export type CategoriaGastoRenta = 'limpieza' | 'mantenimiento' | 'servicios' | 'suministros' | 'impuestos' | 'otro'
+export type CategoriaGastoRenta = 'limpieza' | 'mantenimiento' | 'servicios' | 'suministros' | 'impuestos' | 'comision' | 'otro'
 export type CargoGastoRenta = 'propietario' | 'administradora'
 
 export interface GastoRenta {

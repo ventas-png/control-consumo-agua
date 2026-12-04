@@ -44,7 +44,9 @@ describe('resumenMes con cancelaciones', () => {
     expect(r.acreditado).toBe(530)
     expect(r.baseComision).toBe(530)
     expect(r.comision).toBe(53)
-    expect(r.pagoPropietario).toBe(477)
+    // La comisión se propone (por registrar); sin gastos, se recibe todo lo acreditado.
+    expect(r.comisionPorRegistrar).toBe(53)
+    expect(r.pagoPropietario).toBe(530)
   })
   it('una cancelación en otra moneda no se suma y avisa la moneda', () => {
     expect(r.otrasMonedas).toEqual(['GTQ'])

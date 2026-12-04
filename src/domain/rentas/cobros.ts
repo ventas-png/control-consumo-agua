@@ -1,7 +1,8 @@
 // Manejo de Rentas · Notas de cobro al propietario — lógica pura (sin red ni
 // React). La administradora le cobra APARTE al propietario su comisión (con el
 // contrato de administración, por tramos), las limpiezas de salida del mes, las
-// limpiezas extra y otros servicios. Finanzas (el estado mensual) no cambia.
+// limpiezas extra y otros servicios. En Finanzas (el estado mensual) la comisión
+// no se resta sola: cuenta cuando se registra como gasto (categoría `comision`).
 import type {
   CargoReservaRenta, ConceptoRenta, ContratoRenta, EstadoNotaCobro, LiquidacionRenta, LineaNotaCobro, PropiedadRenta, ReservaUnificada,
   TipoLineaNota,

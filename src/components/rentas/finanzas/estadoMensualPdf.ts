@@ -82,8 +82,11 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
   if (r.adicionalesCobrados + r.reclamosCobrados > 0) {
     estado.push(['  incluye adicionales y reclamos cobrados', $(r.adicionalesCobrados + r.reclamosCobrados)])
   }
-  estado.push([`− Comisión de administración${etiquetaComisionPct(r.comisionPct)}`, $(r.comision)])
+  // La comisión no se resta sola: es un gasto más del mes cuando la administradora la registra.
   estado.push(['− Gastos a su cargo', $(r.gastosPropietario)])
+  if (r.comisionRegistrada > 0) {
+    estado.push([`  incluye comisión de administración${etiquetaComisionPct(r.comisionPct)}`, $(r.comisionRegistrada)])
+  }
 
   const reservas = {
     encabezado: ['Entrada', 'Salida', 'Noches', 'Reserva', 'Huésp.', 'Pagado por el huésped', 'Total recibido'],
@@ -113,9 +116,7 @@ export function contenidoEstadoMensual(d: DatosEstadoMensual) {
     estado: {
       filas: estado,
       total: [ETIQUETA_A_RECIBIR, $(r.pagoPropietario)] as [string, string],
-      nota: r.comisionPct === 0
-        ? 'Esta propiedad no tiene contrato de administración ni porcentaje de comisión.'
-        : `La comisión se calcula sobre ${$(r.baseComision)}.`,
+      nota: 'Ingresos del mes menos los gastos a su cargo registrados (comisión de administración, limpiezas y otros), detallados abajo.',
     },
     reservas,
     gastos: d.gastos.filter(g => g.a_cargo_de === 'propietario').map(g => [

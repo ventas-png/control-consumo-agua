@@ -11,7 +11,9 @@ import { CATEGORIAS_GASTO, POLITICAS_CANCELACION } from '../domain/rentas/finanz
 
 const MIG = resolve('supabase/migrations/20261128000000_rentas_finanzas.sql')
 const sql = readFileSync(MIG, 'utf8').replace(/--[^\n]*/g, '')
-const lista = (re: RegExp) => [...(re.exec(sql)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map(m => m[1])
+const lista = (re: RegExp, de = sql) => [...(re.exec(de)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map(m => m[1])
+// 20261231002600 redefine el CHECK de categorías (agrega 'comision'): es la definición vigente.
+const COMISION = readFileSync(resolve('supabase/migrations/20261231002600_rentas_gastos_comision.sql'), 'utf8').replace(/--[^\n]*/g, '')
 
 describe('20261128000000 — forma de la migración', () => {
   it('las tres tablas nacen con RLS, sin privilegios para anon y con policies escritas una por una', () => {
@@ -49,8 +51,12 @@ describe('los catálogos del cliente son los de la base', () => {
     expect(rentasPermissionKey('rentas_finanzas', 'edit')).toBe('rentas.finanzas.edit')
     expect(sql).toMatch(/SELECT 'rentas\.finanzas\.' \|\| a\.akey/)
   })
-  it('categorías de gasto y políticas de cancelación', () => {
-    expect(lista(/categoria IN \(([^)]+)\)/).sort()).toEqual([...CATEGORIAS_GASTO].sort())
+  it('categorías de gasto (las de 20261231002600, que suma «comision» a las originales) y políticas de cancelación', () => {
+    const vigentes = lista(/categoria IN \(([^)]+)\)/, COMISION)
+    expect(vigentes.sort()).toEqual([...CATEGORIAS_GASTO].sort())
+    expect(vigentes).toEqual(expect.arrayContaining(lista(/categoria IN \(([^)]+)\)/)))
+    expect(vigentes.filter(c => !lista(/categoria IN \(([^)]+)\)/).includes(c))).toEqual(['comision'])
+    expect(COMISION).toMatch(/DROP CONSTRAINT IF EXISTS rentas_gastos_categoria_check;\s*ALTER TABLE public\.rentas_gastos\s+ADD CONSTRAINT rentas_gastos_categoria_check/)
     expect(lista(/politica_cancelacion IN \(([^)]+)\)/).sort()).toEqual([...POLITICAS_CANCELACION].sort())
   })
 })
@@ -59,8 +65,9 @@ describe('arnés ejecutable', () => {
   it('existe, corre mutantes y está cableado en coverage.yml', () => {
     const run = readFileSync(resolve('supabase/tests/rentas_finanzas/run.sh'), 'utf8')
     expect(run).toMatch(/20261128000000_rentas_finanzas\.sql/)
+    expect(run).toMatch(/20261231002600_rentas_gastos_comision\.sql/)
     expect((run.match(/^mutante rentm\d /gm) ?? []).length).toBeGreaterThanOrEqual(6)
-    for (const f of ['assert.sql', 'huella.sql']) expect(existsSync(resolve(`supabase/tests/rentas_finanzas/${f}`)), f).toBe(true)
+    for (const f of ['assert.sql', 'huella.sql', 'assert_comision.sql']) expect(existsSync(resolve(`supabase/tests/rentas_finanzas/${f}`)), f).toBe(true)
     expect(readFileSync(resolve('.github/workflows/coverage.yml'), 'utf8')).toMatch(/run: supabase\/tests\/rentas_finanzas\/run\.sh/)
   })
 })

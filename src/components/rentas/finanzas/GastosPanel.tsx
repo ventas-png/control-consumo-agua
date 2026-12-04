@@ -21,6 +21,11 @@ interface Props {
   /** Moneda que se está viendo en Finanzas: la de un gasto nuevo. */
   moneda: string
   permisos: PermisosModulo
+  /**
+   * La comisión de administración calculada que falta registrar este mes: con
+   * ella aparece «Registrar comisión», que abre el gasto ya lleno.
+   */
+  comisionSugerida?: { monto: number; descripcion: string } | null
 }
 
 interface Form {
@@ -29,18 +34,18 @@ interface Form {
 }
 const nulo = (v: string) => (v.trim() === '' ? null : v.trim())
 
-export function GastosPanel({ propiedad, gastos, mes, hoy, companyId, moneda, permisos }: Props) {
+export function GastosPanel({ propiedad, gastos, mes, hoy, companyId, moneda, permisos, comisionSugerida = null }: Props) {
   const { crear, actualizar, eliminar } = useGastosRentaMutations(companyId)
   const [editando, setEditando] = useState<GastoRenta | 'nuevo' | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const guardando = crear.isPending || actualizar.isPending
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(prev => (prev ? { ...prev, [k]: v } : prev))
 
-  const abrir = (g: GastoRenta | 'nuevo') => {
+  const abrir = (g: GastoRenta | 'nuevo', lleno: Partial<Form> = {}) => {
     // Un gasto nuevo nace en el mes que se está viendo (hoy, si es el mes en curso).
     const fechaNueva = hoy.slice(0, 7) === mes ? hoy : hoy < primerDia(mes) ? primerDia(mes) : ultimoDia(mes)
     setForm(g === 'nuevo'
-      ? { fecha: fechaNueva, categoria: 'limpieza', descripcion: '', proveedor: '', monto: '', moneda, a_cargo_de: 'propietario', notas: '' }
+      ? { fecha: fechaNueva, categoria: 'limpieza', descripcion: '', proveedor: '', monto: '', moneda, a_cargo_de: 'propietario', notas: '', ...lleno }
       : { fecha: g.fecha, categoria: g.categoria, descripcion: g.descripcion, proveedor: g.proveedor ?? '', monto: String(g.monto), moneda: g.moneda ?? MONEDA_DEFECTO, a_cargo_de: g.a_cargo_de, notas: g.notas ?? '' })
     setEditando(g)
   }
@@ -83,7 +88,20 @@ export function GastosPanel({ propiedad, gastos, mes, hoy, companyId, moneda, pe
     <section aria-label="Gastos del mes">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
         <h3 style={{ margin: 0, fontSize: '16px' }}>Gastos del mes</h3>
-        {permisos.crear && <Button size="sm" onClick={() => abrir('nuevo')}>+ Registrar gasto</Button>}
+        {permisos.crear && (
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {comisionSugerida && comisionSugerida.monto > 0 && (
+              <Button size="sm" variant="secondary"
+                aria-label={`Registrar comisión de ${formatCurrency(comisionSugerida.monto, moneda)}`}
+                onClick={() => abrir('nuevo', {
+                  categoria: 'comision', descripcion: comisionSugerida.descripcion, monto: comisionSugerida.monto.toFixed(2), a_cargo_de: 'propietario',
+                })}>
+                Registrar comisión ({formatCurrency(comisionSugerida.monto, moneda)})
+              </Button>
+            )}
+            <Button size="sm" onClick={() => abrir('nuevo')}>+ Registrar gasto</Button>
+          </div>
+        )}
       </div>
       {gastos.length === 0 ? (
         <p style={{ ...tenue, fontStyle: 'italic', margin: 0 }}>Sin gastos registrados este mes.</p>
@@ -108,7 +126,7 @@ export function GastosPanel({ propiedad, gastos, mes, hoy, companyId, moneda, pe
                     <div style={tenue}>{[CATEGORIA_GASTO_LABEL[g.categoria], g.proveedor].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td data-label="A cargo de" style={td}>{CARGO_GASTO_LABEL[g.a_cargo_de]}</td>
-                  <td data-label="Monto" style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(g.monto, g.moneda ?? MONEDA_DEFECTO)}</td>
+                  <td data-label="Monto" style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatCurrency(g.monto, g.moneda ?? MONEDA_DEFECTO)}</td>
                   {(permisos.editar || permisos.eliminar) && (
                     <td style={{ ...td, textAlign: 'center' }}>
                       <div style={accionesFila}>
