@@ -42,7 +42,7 @@ const LIGHT = {
   warningStrong: '#92400e',
   danger: '#ef4444',
   dangerTint: '#fef2f2',
-  dangerStrong: '#dc2626',
+  dangerStrong: '#b91c1c',
   info: '#2563eb',
   infoTint: '#dbeafe',
   infoStrong: '#1d4ed8',
@@ -101,6 +101,21 @@ describe('WCAG 2.1 AA (texto normal 4.5:1) — body text del design system', () 
     expect(meetsAA(LIGHT.infoStrong, LIGHT.infoTint)).toBe(true)
   })
 
+  // Era #dc2626 (4.41:1, violación conocida): los chips de la Bitácora con
+  // bg tint quedaban debajo de AA. #b91c1c es el -700, como los demás -strong.
+  it('danger-strong sobre danger-tint', () => {
+    expect(meetsAA(LIGHT.dangerStrong, LIGHT.dangerTint)).toBe(true)
+  })
+
+  // FilterChips pinta los colores de estado con -strong: es el texto de los
+  // chips inactivos sobre su fondo por defecto (--at-surface-2).
+  it.each(['successStrong', 'warningStrong', 'dangerStrong', 'infoStrong'] as const)(
+    '%s sobre surface-2 (chips inactivos)',
+    (k) => {
+      expect(meetsAA(LIGHT[k], LIGHT.surface2)).toBe(true)
+    },
+  )
+
   it('on-status (white) sobre primary', () => {
     expect(meetsAA(LIGHT.onStatus, LIGHT.primary)).toBe(true)
   })
@@ -140,18 +155,6 @@ describe('WCAG 2.1 AA-large (3:1) — UI components & large text (botones)', () 
 })
 
 describe('WCAG 2.1 — documentación de violaciones conocidas', () => {
-  // danger-strong/danger-tint queda en 4.41:1 — debajo de AA estricto
-  // por 0.09. Es BORDERLINE y solo se usa en notify de variant=error
-  // donde el texto es mediano (14px font-weight 700). No se considera
-  // crítico, pero documentamos aquí para que se revise en el rebrand.
-  it('danger-strong sobre danger-tint: borderline (4.41:1, debajo de 4.5)', () => {
-    const ratio = contrastRatio(LIGHT.dangerStrong, LIGHT.dangerTint)
-    expect(ratio).toBeGreaterThan(4.0)
-    expect(ratio).toBeLessThan(4.5)
-    // Fix futuro: usar 'danger-strongest' (e.g. #b91c1c) o usar tint
-    // más claro (#fef7f7). Tracking en F4.x.
-  })
-
   // ink-3 es nuestro 'placeholder' / 'caption text'. Documenta su
   // contraste para detectar regresiones; debe ser usado SOLO para text
   // auxiliar pequeño, NO para body text.

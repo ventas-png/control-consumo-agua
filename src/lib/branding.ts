@@ -548,7 +548,7 @@ export const PALETAS_ESTADO_DEFECTO: Record<Estado, { claro: PaletaEstado; oscur
     oscuro: { base: '#fbbf24', tint: '#2a2008', border: '#3a2e0f', strong: '#fcd34d' },
   },
   danger: {
-    claro: { base: '#ef4444', tint: '#fef2f2', border: '#fecaca', strong: '#dc2626' },
+    claro: { base: '#ef4444', tint: '#fef2f2', border: '#fecaca', strong: '#b91c1c' },
     oscuro: { base: '#f87171', tint: '#2a1414', border: '#3a1f1f', strong: '#fca5a5' },
   },
   info: {

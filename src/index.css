@@ -33,7 +33,7 @@
   /* Semantic status tokens (success / warning / danger / info) */
   --at-success: #16a34a; --at-success-tint: #dcfce7; --at-success-border: #bbf7d0; --at-success-strong: #15803d;
   --at-warning: #d97706; --at-warning-tint: #fef3c7; --at-warning-border: #fde68a; --at-warning-strong: #92400e;
-  --at-danger: #ef4444; --at-danger-tint: #fef2f2; --at-danger-border: #fecaca; --at-danger-strong: #dc2626;
+  --at-danger: #ef4444; --at-danger-tint: #fef2f2; --at-danger-border: #fecaca; --at-danger-strong: #b91c1c;
   --at-info: #2563eb; --at-info-tint: #dbeafe; --at-info-border: #bfdbfe; --at-info-strong: #1d4ed8;
   --at-on-status: #ffffff;
   /* Nav rail oscuro — fijo en ambos temas (sólo en :root, sin override dark) */
