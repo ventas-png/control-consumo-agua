@@ -1,5 +1,6 @@
 // lib/portalStr.ts — El estado mensual STR que ve el propietario en su portal.
-// Módulo puro: toma lo que devuelve portal_str_estado_mes (20261231001900) y lo
+// Módulo puro: toma lo que devuelve portal_str_estado_mes (20261231001900; los
+// cargos cobrados, desde 20261231002600) y lo
 // pasa por el MISMO cálculo que Manejo de Rentas › Finanzas (resumenMes) y por
 // el mismo contenido del PDF (contenidoEstadoMensual), así el propietario ve lo
 // que la administradora le envía.
@@ -11,7 +12,7 @@
 //   · la unidad está autorizada como STR pero no está en Rentas: ocupación y el
 //     monto total de cada reserva (sin comisión ni gastos, que no existen).
 import type {
-  ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta,
+  CargoReservaRenta, ConceptoRenta, ContratoRenta, GastoRenta, LiquidacionRenta, PropiedadRenta,
   ReservaSTR, ReservaUnificada,
 } from '../types'
 import {
@@ -51,6 +52,14 @@ type GastoPortal = Pick<GastoRenta, 'id' | 'propiedad_id' | 'fecha' | 'categoria
 type ContratoPortal = Pick<ContratoRenta,
   'id' | 'propiedad_id' | 'tipo' | 'estado' | 'fecha_inicio' | 'fecha_fin' | 'comision_tarifas' | 'renta_mensual' | 'moneda'>
 
+/** La reserva de un cargo, con lo justo para reconocerla. */
+export type ReservaDeCargoPortal = Pick<ReservaUnificada, 'huesped_nombre' | 'codigo_confirmacion' | 'fecha_entrada' | 'fecha_salida'>
+
+type CargoPortal = Pick<CargoReservaRenta,
+  | 'id' | 'propiedad_id' | 'reserva_id' | 'reserva_str_id' | 'tipo' | 'categoria' | 'descripcion' | 'fecha'
+  | 'monto' | 'moneda' | 'estado' | 'cobrado_en' | 'monto_cobrado' | 'monto_reconocido' | 'justificacion' | 'comisionable'>
+  & { reserva: ReservaDeCargoPortal | null }
+
 export interface EstadoStrPayload {
   mes: string
   unidad: { id: string; nombre: string }
@@ -63,6 +72,8 @@ export interface EstadoStrPayload {
   conceptos: ConceptoPortal[]
   gastos: GastoPortal[]
   contratos: ContratoPortal[]
+  /** Adicionales y reclamos COBRADOS en el mes (20261231002600); [] si la RPC aún no los trae. */
+  cargos: CargoPortal[]
   /** Mes de la primera reserva de la unidad (AAAA-MM); null sin reservas. */
   primer_mes: string | null
 }
@@ -102,6 +113,15 @@ export function leerEstadoStr(raw: unknown): EstadoStrPayload | null {
       ...c,
       renta_mensual: num(c.renta_mensual),
       comision_tarifas: (c.comision_tarifas ?? []).map(t => ({ desde: t.desde, pct: num(t.pct) })),
+    })),
+    cargos: lista<CargoPortal>(r.cargos).map(c => ({
+      ...c,
+      monto: num(c.monto),
+      monto_cobrado: numONulo(c.monto_cobrado),
+      monto_reconocido: numONulo(c.monto_reconocido),
+      justificacion: typeof c.justificacion === 'string' ? c.justificacion : null,
+      comisionable: c.comisionable === true,
+      reserva: c.reserva && typeof c.reserva === 'object' ? c.reserva : null,
     })),
     primer_mes: typeof r.primer_mes === 'string' && esMes(r.primer_mes) ? r.primer_mes : null,
   }
@@ -167,6 +187,12 @@ function contratos(e: EstadoStrPayload, propiedad: PropiedadRenta): ContratoRent
   }))
 }
 
+function cargos(e: EstadoStrPayload, propiedad: PropiedadRenta): CargoReservaRenta[] {
+  return e.cargos.map(({ reserva: _reserva, ...c }) => ({
+    ...c, company_id: propiedad.company_id, referencia: null, notas: null, created_at: SELLO, updated_at: SELLO,
+  }))
+}
+
 /**
  * Monedas con montos en el mes, la más usada primero. Sin ninguna (unidad que
  * no está en Rentas: sus reservas no tienen ficha), la de siempre: USD, igual
@@ -177,6 +203,7 @@ export function monedasDelEstado(e: EstadoStrPayload): string[] {
   const sumar = (m: string | null | undefined) => { if (m) cuenta.set(m, (cuenta.get(m) ?? 0) + 1) }
   e.liquidaciones.forEach(l => sumar(l.moneda))
   e.gastos.forEach(g => sumar(g.moneda))
+  e.cargos.forEach(c => sumar(c.moneda))
   if (cuenta.size === 0) return [MONEDA_DEFECTO]
   return [...cuenta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => m)
 }
@@ -190,6 +217,8 @@ export interface EstadoStrCalculado {
   reservasDelMes: ReservaUnificada[]
   /** Gastos a cargo del propietario del mes, en la moneda elegida. */
   gastosDelMes: GastoRenta[]
+  /** Adicionales y reclamos cobrados en el mes, con su reserva (los del PDF; filtra la moneda el PDF). */
+  cargosDelMes: { cargo: CargoReservaRenta; reserva: ReservaDeCargoPortal | null }[]
   /** true si la administradora lleva la unidad en Manejo de Rentas. */
   enRentas: boolean
 }
@@ -201,9 +230,10 @@ export function calcularEstadoStr(e: EstadoStrPayload, moneda: string, propietar
   const mapa = liquidacionesPorReserva(liquidaciones(e, propiedad))
   const cs = conceptos(e, propiedad)
   const gs = gastos(e, propiedad)
+  const cgs = cargos(e, propiedad)
   const resumen = resumenMes({
     propiedad, mes: e.mes, reservas, conceptos: cs, liquidaciones: mapa, moneda,
-    contratos: contratos(e, propiedad), gastos: gs,
+    contratos: contratos(e, propiedad), gastos: gs, cargos: cgs,
   })
   return {
     propiedad, resumen, liquidaciones: mapa, conceptos: cs,
@@ -213,6 +243,9 @@ export function calcularEstadoStr(e: EstadoStrPayload, moneda: string, propietar
     gastosDelMes: gs
       .filter(g => g.fecha.slice(0, 7) === e.mes && g.a_cargo_de === 'propietario' && (g.moneda ?? MONEDA_DEFECTO) === moneda)
       .sort((a, b) => a.fecha.localeCompare(b.fecha)),
+    cargosDelMes: cgs
+      .map((c, i) => ({ cargo: c, reserva: e.cargos[i].reserva }))
+      .filter(({ cargo: c }) => c.estado === 'cobrado' && c.cobrado_en?.slice(0, 7) === e.mes),
     enRentas: e.propiedad !== null,
   }
 }

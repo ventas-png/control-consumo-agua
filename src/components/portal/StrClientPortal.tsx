@@ -96,7 +96,7 @@ export function StrClientPortal({ currentUser, onLogout }: { currentUser: UserSe
     empresa: estado.empresa, proyecto: estado.proyecto,
     propiedad: calc.propiedad, resumen: calc.resumen, reservas: calc.reservasDelMes,
     liquidaciones: calc.liquidaciones, conceptos: calc.conceptos, gastos: calc.gastosDelMes,
-    moneda: monedaActiva,
+    cargos: calc.cargosDelMes, moneda: monedaActiva,
   } : null), [estado, calc, monedaActiva])
   const contenido = useMemo(() => (datosPdf ? contenidoEstadoMensual(datosPdf) : null), [datosPdf])
   const meses = mesesConsultables(primerMes, mesActual)
@@ -281,6 +281,13 @@ export function StrClientPortal({ currentUser, onLogout }: { currentUser: UserSe
                     <Tabla encabezado={['Fecha', 'Descripción', 'Categoría', 'A cargo de', 'Monto']} filas={contenido.gastos} />
                   </section>
                 )}
+
+                {contenido.cargos.length > 0 && (
+                  <section style={{ ...tarjeta, marginBottom: '16px' }}>
+                    <h2 style={tituloTarjeta}>Adicionales y reclamos cobrados</h2>
+                    <Tabla encabezado={['Cobrado el', 'Tipo', 'Concepto', 'Reserva', 'Monto']} filas={contenido.cargos} ajustar={[2]} />
+                  </section>
+                )}
               </div>
             ) : null}
           </>
@@ -316,8 +323,10 @@ function Aviso({ children }: { children: React.ReactNode }) {
   )
 }
 
-function Tabla({ encabezado, filas, pie }: { encabezado: string[]; filas: string[][]; pie?: string[] }) {
+/** `ajustar`: columnas de texto largo que pueden partirse en líneas (respetan los saltos). */
+function Tabla({ encabezado, filas, pie, ajustar = [] }: { encabezado: string[]; filas: string[][]; pie?: string[]; ajustar?: number[] }) {
   const celda: React.CSSProperties = { padding: '7px 8px', borderBottom: '1px solid var(--at-line)', textAlign: 'left', whiteSpace: 'nowrap' }
+  const largo: React.CSSProperties = { ...celda, whiteSpace: 'pre-line', minWidth: '180px', overflowWrap: 'anywhere' }
   return (
     <div style={{ overflowX: 'auto', margin: '0 -4px' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: 'var(--at-ink-2)' }}>
@@ -325,7 +334,7 @@ function Tabla({ encabezado, filas, pie }: { encabezado: string[]; filas: string
           <tr>{encabezado.map(h => <th key={h} scope="col" style={{ ...celda, fontWeight: 700, color: 'var(--at-ink-3)', fontSize: '11.5px' }}>{h}</th>)}</tr>
         </thead>
         <tbody>
-          {filas.map((f, i) => <tr key={i}>{f.map((c, j) => <td key={j} style={celda}>{c}</td>)}</tr>)}
+          {filas.map((f, i) => <tr key={i}>{f.map((c, j) => <td key={j} style={ajustar.includes(j) ? largo : celda}>{c}</td>)}</tr>)}
         </tbody>
         {pie && (
           <tfoot>
