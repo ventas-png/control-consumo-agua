@@ -71,6 +71,27 @@ describe('StrClientPortal', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('La unidad ya no está en renta de corto plazo.')
   })
 
+  it('lista los adicionales y reclamos cobrados del mes, con lo reconocido', async () => {
+    h.fetchEstadoStrMes.mockImplementation(async (_u: string, mes: string) => ({
+      data: leerEstadoStr({
+        ...estado(mes),
+        propiedad: { id: 'p1', company_id: 'c1', project_id: null, unidad_id: 'u1', nombre: 'Apto 1A', codigo: null,
+          tipo_renta: 'corto_plazo', estado: 'activa', propietario_nombre: 'Propietaria P', comision_pct: 10 },
+        cargos: [{
+          id: 'c1', propiedad_id: 'p1', reserva_id: null, reserva_str_id: 'r1', tipo: 'reclamo', categoria: 'danio',
+          descripcion: 'Mesa rota', fecha: `${mes}-10`, monto: 100, moneda: 'USD', estado: 'cobrado',
+          cobrado_en: `${mes}-15`, monto_cobrado: 60, monto_reconocido: 60, justificacion: 'Pagó el 60 %', comisionable: false,
+          reserva: { huesped_nombre: 'Huésped Uno', codigo_confirmacion: 'HM-1', fecha_entrada: `${mes}-08`, fecha_salida: `${mes}-12` },
+        }],
+      }),
+      error: null,
+    }))
+    render(<StrClientPortal currentUser={yo} onLogout={() => {}} />)
+    expect(await screen.findByText('Adicionales y reclamos cobrados')).toBeTruthy()
+    expect(screen.getByText(/Mesa rota[\s\S]*reconocido[\s\S]*Pagó el 60 %/)).toBeTruthy()
+    expect(screen.getByText('Reclamos cobrados (daños y faltantes)')).toBeTruthy()
+  })
+
   it('sin unidades en STR lo dice', async () => {
     h.fetchPortalUnidadesResidente.mockResolvedValue([{ id: 'u2', nombre: 'Apto 2B', servicio_str: false }])
     render(<StrClientPortal currentUser={yo} onLogout={() => {}} />)

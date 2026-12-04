@@ -154,3 +154,59 @@ describe('monedas y meses', () => {
     expect(mensajeErrorStr('STR_MES_INVALIDO: el mes va como AAAA-MM.')).toBe('el mes va como AAAA-MM.')
   })
 })
+
+describe('los adicionales y reclamos cobrados (20261231002600)', () => {
+  const cargo = (id: string, extra: Record<string, unknown>) => ({
+    id, propiedad_id: 'p1', reserva_id: null, reserva_str_id: 'r21', tipo: 'adicional', categoria: 'limpieza',
+    descripcion: `Cargo ${id}`, fecha: '2026-11-21', monto: '40', moneda: 'USD', estado: 'cobrado',
+    cobrado_en: '2026-11-22', monto_cobrado: '40', monto_reconocido: null, justificacion: null, comisionable: true,
+    reserva: { huesped_nombre: 'Huésped r21', codigo_confirmacion: 'HM-r21', fecha_entrada: '2026-11-20', fecha_salida: '2026-11-25' },
+    ...extra,
+  })
+  const conCargos = () => ({
+    ...crudo(),
+    cargos: [
+      cargo('a1', {}),
+      cargo('c1', { tipo: 'reclamo', categoria: 'danio', reserva_str_id: 'r1', monto: '100', monto_reconocido: '60',
+        justificacion: 'La plataforma pagó el 60 %', monto_cobrado: '60', cobrado_en: '2026-11-28', comisionable: false,
+        reserva: null }),
+    ],
+  })
+
+  it('se leen con sus montos como número; sin la clave, lista vacía', () => {
+    const e = leerEstadoStr(conCargos())!
+    expect(e.cargos.map(c => [c.monto, c.monto_cobrado, c.monto_reconocido])).toEqual([[40, 40, null], [100, 60, 60]])
+    expect(leerEstadoStr(crudo())!.cargos).toEqual([])
+  })
+
+  it('suman al estado como en Finanzas: el adicional con comisión, el reclamo sin ella', () => {
+    const c = calcularEstadoStr(leerEstadoStr(conCargos())!, 'USD')
+    expect(c.resumen.adicionalesCobrados).toBe(40)
+    expect(c.resumen.reclamosCobrados).toBe(60)
+    expect(c.resumen.acreditado).toBe(900 + 40 + 60)
+    expect(c.resumen.comision).toBe(135 + 6)          // 15 % de los 40 del adicional
+    expect(c.resumen.pagoPropietario).toBe(715 + 40 + 60 - 6)
+    expect(c.cargosDelMes.map(x => x.cargo.id)).toEqual(['a1', 'c1'])
+  })
+
+  it('el PDF y el portal los listan, con lo reconocido y su justificación', () => {
+    const e = leerEstadoStr(conCargos())!
+    const c = calcularEstadoStr(e, 'USD')
+    const doc = contenidoEstadoMensual({
+      empresa: e.empresa, proyecto: e.proyecto, propiedad: c.propiedad, resumen: c.resumen,
+      reservas: c.reservasDelMes, liquidaciones: c.liquidaciones, conceptos: c.conceptos, gastos: c.gastosDelMes,
+      cargos: c.cargosDelMes, moneda: 'USD',
+    })
+    expect(doc.cargos).toHaveLength(2)
+    expect(doc.cargos[0][3]).toContain('HM-r21')
+    expect(doc.cargos[1][2]).toContain('La plataforma pagó el 60 %')
+    expect(doc.cargos[1][3]).toBe('—')
+    expect(doc.ingresos.filas.map(f => f.nombre)).toEqual(expect.arrayContaining(['Adicionales cobrados', 'Reclamos cobrados (daños y faltantes)']))
+  })
+
+  it('su moneda cuenta para elegir moneda', () => {
+    const e = leerEstadoStr(crudo(false))!
+    e.cargos.push(leerEstadoStr({ ...crudo(), cargos: [cargo('q', { moneda: 'GTQ' })] })!.cargos[0])
+    expect(monedasDelEstado(e)).toEqual(['GTQ'])
+  })
+})
