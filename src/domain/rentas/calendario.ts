@@ -7,9 +7,9 @@
 // sin taparse. Por eso las posiciones se cuentan en MEDIOS días.
 //
 // Todo trabaja sobre fechas de calendario `AAAA-MM-DD` (nunca instantes).
-import type { ReservaUnificada } from '../../types'
-import { sumarDiasCalendario } from '../../lib/format'
-import { diasEntre, reservaCubre } from './logica'
+import type { ContratoRenta, ReservaUnificada } from '../../types'
+import { diaLocalDeInstante, sumarDiasCalendario } from '../../lib/format'
+import { contratoActivo, diasEntre, reservaCubre } from './logica'
 
 /** Los días `AAAA-MM-DD` de la ventana [inicio, inicio + n). */
 export function diasDeVentana(inicio: string, n: number): string[] {
@@ -74,6 +74,46 @@ export function tramoEnVentana(
 }
 
 /**
+ * Los contratos que ocupan una propiedad: los de arrendamiento. Uno de
+ * administración es con el propietario (fija la comisión), no hay inquilino.
+ */
+export function contratosDeOcupacion(contratos: readonly ContratoRenta[]): ContratoRenta[] {
+  return contratos.filter(c => c.tipo !== 'administracion')
+}
+
+/**
+ * Último día (incluido) que el contrato ocupa la propiedad; null = sigue
+ * abierto. Uno finalizado sin fecha de fin se cerró el día en que se marcó
+ * (su última modificación): sin eso se dibujaría para siempre.
+ */
+export function finDeContrato(c: Pick<ContratoRenta, 'fecha_inicio' | 'fecha_fin' | 'estado' | 'updated_at'>): string | null {
+  if (c.fecha_fin) return c.fecha_fin
+  if (c.estado === 'vigente') return null
+  return diaLocalDeInstante(c.updated_at) ?? c.fecha_inicio
+}
+
+/**
+ * Posición de un contrato en la ventana, en medios días. A diferencia de una
+ * estancia, ocupa días completos: de la mañana del inicio a la noche del fin.
+ * Uno abierto (plazo indefinido) sigue más allá de la ventana.
+ */
+export function tramoContrato(
+  c: Pick<ContratoRenta, 'fecha_inicio' | 'fecha_fin' | 'estado' | 'updated_at'>, inicio: string, n: number,
+): TramoEstancia | null {
+  const e = diasEntre(inicio, c.fecha_inicio)
+  if (!Number.isFinite(e)) return null
+  const fin = finDeContrato(c)
+  const f = fin === null ? Infinity : diasEntre(inicio, fin)
+  if (Number.isNaN(f) || f < e) return null
+  const a = 2 * e
+  const b = 2 * (f + 1)
+  const desde = Math.max(a, 0)
+  const hasta = Math.min(b, 2 * n)
+  if (hasta <= desde) return null
+  return { desde, hasta, cortaInicio: a < 0, cortaFin: b > 2 * n }
+}
+
+/**
  * Carril (fila dentro de la propiedad) de cada tramo, para que dos estancias
  * que se cruzan —un dato mal cargado, o una cancelada a la vista— no se tapen.
  * Devuelve el carril de cada tramo en el mismo orden y cuántos carriles hacen falta.
@@ -102,35 +142,51 @@ export interface ResumenVentana {
   /** Estancias que entran / salen dentro de la ventana. */
   llegadas: number
   salidas: number
+  /** Contratos vigentes cuyo último día cae dentro de la ventana. */
+  contratosQueVencen: number
   /** Propiedades a la vista sin huésped hoy; null si hoy no está en la ventana. */
   libresHoy: number | null
 }
 
 /**
- * Ocupación de la ventana para las propiedades `propiedadIds`. Una noche se
- * cuenta una sola vez por propiedad aunque dos reservas la reclamen; las
- * canceladas no ocupan.
+ * Ocupación de la ventana para las propiedades `propiedadIds`: las noches de
+ * las reservas y los días de los contratos de arrendamiento. Una noche se
+ * cuenta una sola vez por propiedad aunque dos la reclamen; lo cancelado no
+ * ocupa.
  */
 export function resumenVentana(
   propiedadIds: readonly string[], reservas: readonly ReservaUnificada[], inicio: string, n: number, hoy: string,
+  contratos: readonly ContratoRenta[] = [],
 ): ResumenVentana {
   const ids = new Set(propiedadIds)
   const fin = moverDias(inicio, n)
   const noches = new Map<string, Set<number>>()
+  /** Marca las noches [desde, hasta) de la ventana (índices de día) como ocupadas. */
+  const ocupar = (propiedadId: string, desde: number, hasta: number) => {
+    const a = Math.max(0, desde)
+    const b = Math.min(n, hasta)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return
+    let set = noches.get(propiedadId)
+    if (!set) { set = new Set(); noches.set(propiedadId, set) }
+    for (let i = a; i < b; i++) set.add(i)
+  }
   let llegadas = 0
   let salidas = 0
+  let contratosQueVencen = 0
   const ocupadasHoy = new Set<string>()
   for (const r of reservas) {
     if (!ids.has(r.propiedad_id) || r.estado === 'cancelada') continue
     if (r.fecha_entrada >= inicio && r.fecha_entrada < fin) llegadas++
     if (r.fecha_salida >= inicio && r.fecha_salida < fin) salidas++
     if (reservaCubre(r, hoy)) ocupadasHoy.add(r.propiedad_id)
-    const desde = Math.max(0, diasEntre(inicio, r.fecha_entrada))
-    const hasta = Math.min(n, diasEntre(inicio, r.fecha_salida))
-    if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta <= desde) continue
-    let set = noches.get(r.propiedad_id)
-    if (!set) { set = new Set(); noches.set(r.propiedad_id, set) }
-    for (let i = desde; i < hasta; i++) set.add(i)
+    ocupar(r.propiedad_id, diasEntre(inicio, r.fecha_entrada), diasEntre(inicio, r.fecha_salida))
+  }
+  for (const c of contratosDeOcupacion(contratos)) {
+    if (!ids.has(c.propiedad_id) || c.estado === 'cancelado') continue
+    if (c.estado === 'vigente' && c.fecha_fin && c.fecha_fin >= inicio && c.fecha_fin < fin) contratosQueVencen++
+    if (contratoActivo(c, hoy)) ocupadasHoy.add(c.propiedad_id)
+    const ultimo = finDeContrato(c)
+    ocupar(c.propiedad_id, diasEntre(inicio, c.fecha_inicio), ultimo === null ? n : diasEntre(inicio, ultimo) + 1)
   }
   let nochesOcupadas = 0
   for (const set of noches.values()) nochesOcupadas += set.size
@@ -139,7 +195,7 @@ export function resumenVentana(
   return {
     nochesOcupadas, nochesPosibles,
     ocupacionPct: nochesPosibles > 0 ? Math.round((nochesOcupadas / nochesPosibles) * 100) : null,
-    llegadas, salidas,
+    llegadas, salidas, contratosQueVencen,
     libresHoy: hoyEnVentana ? ids.size - ocupadasHoy.size : null,
   }
 }

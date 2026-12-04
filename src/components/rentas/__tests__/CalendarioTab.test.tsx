@@ -1,11 +1,12 @@
-// Calendario de reservas de Manejo de Rentas: una fila por propiedad de corto
-// plazo (agrupadas por condominio) y una barra por estancia. Lo que se fija: qué
-// filas y barras salen, los filtros por condominio y propiedad, las canceladas
-// ocultas por defecto, la navegación por fechas y el detalle con «Ver en Reservas».
+// Calendario de Manejo de Rentas: una fila por propiedad (agrupadas por
+// condominio), una barra por estancia y, con permiso de Contratos, una por
+// contrato de arrendamiento. Lo que se fija: qué filas y barras salen, los
+// filtros, lo cancelado oculto por defecto, la navegación por fechas y el
+// detalle con «Ver en Reservas» / «Ver en Contratos».
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import type { PropiedadRenta, Proyecto, ReservaUnificada } from '../../../types'
+import type { ContratoRenta, PropiedadRenta, Proyecto, ReservaUnificada } from '../../../types'
 import CalendarioTab from '../tabs/CalendarioTab'
 
 const base = {
@@ -20,6 +21,7 @@ const propiedades = [
   { ...base, id: 'casa', nombre: 'Casa Lago', tipo_renta: 'corto_plazo', project_id: null, unidad_id: null },
   { ...base, id: 'vieja', nombre: 'Casa Vieja', tipo_renta: 'corto_plazo', project_id: null, unidad_id: null, estado: 'inactiva' },
   { ...base, id: 'lp', nombre: 'Oficina Zona 10', tipo_renta: 'largo_plazo', project_id: null, unidad_id: null },
+  { ...base, id: 'loc', nombre: 'Local 4', tipo_renta: 'local_comercial', project_id: 'p1', unidad_id: null },
 ] as PropiedadRenta[]
 const proyectos = [{ id: 'p1', nombre: '21B+' }, { id: 'p2', nombre: 'Edificio SQ' }] as Proyecto[]
 
@@ -38,18 +40,33 @@ const reservas = [
   r('r5', 'a5b', 'Vilma Duque', '2027-01-06', '2027-02-02'),
 ]
 
+const k = (id: string, propiedad_id: string, inquilino: string, inicio: string, fin: string | null, extra: Partial<ContratoRenta> = {}): ContratoRenta => ({
+  id, company_id: 'c1', propiedad_id, inquilino_nombre: inquilino, inquilino_identificacion: null, inquilino_telefono: '5555-1234',
+  inquilino_email: null, fecha_inicio: inicio, fecha_fin: fin, renta_mensual: 800, deposito: 800, moneda: 'USD', dia_pago: 5,
+  estado: 'vigente', notas: null, tipo: 'arrendamiento', created_at: '', updated_at: '', ...extra,
+})
+const contratos = [
+  k('c1', 'lp', 'Inversiones Lux', '2026-06-01', null),
+  k('c2', 'loc', 'Ana Ruiz', '2026-01-01', '2026-12-15'),
+  k('c3', 'loc', 'Cancelado SA', '2026-12-16', '2027-06-30', { estado: 'cancelado' }),
+  // Con el propietario: fija la comisión, no ocupa.
+  k('adm', 'a3c', 'Dueño del 3C', '2026-01-01', null, { tipo: 'administracion' }),
+]
+
 /** Muestra la ruta actual, para comprobar a dónde lleva «Ver en Reservas». */
 function Ubicacion() {
   const l = useLocation()
   return <output aria-label="ruta">{l.pathname}{l.search}</output>
 }
 
-function montar(lista = reservas) {
+/** Sin permiso de Contratos (por defecto) el calendario es sólo de reservas de corto plazo. */
+function montar({ lista = reservas, verContratos = false } = {}) {
   return render(
     <MemoryRouter initialEntries={['/rentas/calendario']}>
       <Routes>
         <Route path="*" element={<>
-          <CalendarioTab propiedades={propiedades} reservas={lista} proyectos={proyectos} liquidaciones={new Map()} hoy="2026-12-04" />
+          <CalendarioTab propiedades={propiedades} reservas={lista} proyectos={proyectos} liquidaciones={new Map()}
+            contratos={contratos} verContratos={verContratos} hoy="2026-12-04" />
           <Ubicacion />
         </>} />
       </Routes>
@@ -58,6 +75,7 @@ function montar(lista = reservas) {
 }
 const fila = (nombre: string) => screen.getByRole('group', { name: new RegExp(`^${nombre.replace(/[.+]/g, '\\$&')}:`) })
 const barra = (huesped: string) => screen.queryByRole('button', { name: new RegExp(`Ver la reserva: ${huesped}`) })
+const barraContrato = (inquilino: string) => screen.queryByRole('button', { name: new RegExp(`Ver el contrato: ${inquilino}`) })
 
 afterEach(cleanup)
 
@@ -160,10 +178,64 @@ describe('sin propiedades de corto plazo', () => {
   it('lo explica en vez de dibujar una rejilla vacía', () => {
     render(
       <MemoryRouter>
-        <CalendarioTab propiedades={[propiedades[5]]} reservas={[]} proyectos={[]} liquidaciones={new Map()} hoy="2026-12-04" />
+        <CalendarioTab propiedades={[propiedades[5]]} reservas={[]} proyectos={[]} liquidaciones={new Map()}
+          contratos={[]} verContratos={false} hoy="2026-12-04" />
       </MemoryRouter>,
     )
     expect(screen.getByText('No hay propiedades de corto plazo')).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Calendario de reservas' })).toBeNull()
+  })
+})
+
+describe('contratos de largo plazo (con permiso de Contratos)', () => {
+  it('las propiedades de largo plazo salen con su contrato; los de administración no se dibujan', () => {
+    montar({ verContratos: true })
+    expect(screen.getByRole('heading', { name: 'Calendario de ocupación' })).toBeTruthy()
+    expect(within(fila('Oficina Zona 10')).getByText('Largo plazo')).toBeTruthy()
+    expect(within(fila('Oficina Zona 10')).getByRole('button', { name: /Inversiones Lux.*plazo indefinido.*800\.00\/mes.*Vigente/ })).toBeTruthy()
+    expect(within(fila('Local 4')).getByRole('button', { name: /Ver el contrato: Ana Ruiz/ })).toBeTruthy()
+    expect(barraContrato('Dueño del 3C')).toBeNull()
+    // Las reservas siguen ahí.
+    expect(within(fila('Apto. 3C')).getByRole('button', { name: /Sandra Elmer/ })).toBeTruthy()
+  })
+
+  it('sin permiso de Contratos, el calendario es sólo de corto plazo', () => {
+    montar()
+    expect(screen.getByRole('heading', { name: 'Calendario de reservas' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: /^Local 4/ })).toBeNull()
+    expect(barraContrato('Inversiones Lux')).toBeNull()
+  })
+
+  it('los cancelados se ocultan hasta pedirlos', () => {
+    montar({ verContratos: true })
+    expect(barraContrato('Cancelado SA')).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar canceladas' }))
+    expect(within(fila('Local 4')).getByRole('button', { name: /Cancelado SA.*Cancelado/ })).toBeTruthy()
+  })
+
+  it('el resumen cuenta los días de contrato y los que vencen en el periodo', () => {
+    montar({ verContratos: true })
+    // 6 propiedades × 31 días. Noches: 3C 7, 5B 1, Oficina 31 (indefinido), Local 4 14 (hasta el 15).
+    const texto = screen.getByText(/Ocupación/).closest('p')?.textContent ?? ''
+    expect(texto).toMatch(/Ocupación 28% \(53 de 186 noches\)/)
+    expect(texto).toMatch(/1 contrato vence/)
+    expect(texto).toMatch(/3 libres hoy/)
+  })
+
+  it('el filtro por tipo de renta deja sólo ese tipo', () => {
+    montar({ verContratos: true })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por tipo de renta' }), { target: { value: 'largo_plazo' } })
+    const region = screen.getByRole('region', { name: 'Calendario de ocupación' })
+    expect(within(region).getAllByRole('group').map(g => g.getAttribute('aria-label'))).toEqual(['Oficina Zona 10: 1 contrato en el periodo'])
+  })
+
+  it('tocar un contrato abre su detalle y «Ver en Contratos» lleva filtrado a su propiedad', () => {
+    montar({ verContratos: true })
+    fireEvent.click(barraContrato('Inversiones Lux')!)
+    const d = screen.getByRole('dialog')
+    expect(within(d).getByText('Plazo indefinido')).toBeTruthy()
+    expect(within(d).getByText('5 de cada mes')).toBeTruthy()
+    fireEvent.click(within(d).getByRole('button', { name: 'Ver en Contratos' }))
+    expect(screen.getByRole('status', { name: 'ruta' }).textContent).toBe('/rentas/contratos?propiedad=lp')
   })
 })

@@ -1,9 +1,15 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { EstadoReservaRenta, LiquidacionRenta, PropiedadRenta, Proyecto, ReservaUnificada } from '../../../types'
-import { ESTADO_RESERVA_LABEL, ESTADOS_RESERVA, PLATAFORMA_LABEL, gruposDePropiedades, mesesDeReservas, noches } from '../../../domain/rentas/logica'
+import type {
+  ContratoRenta, EstadoContratoRenta, EstadoReservaRenta, LiquidacionRenta, PropiedadRenta, Proyecto, ReservaUnificada, TipoPropiedadRenta,
+} from '../../../types'
 import {
-  carriles, diasDeVentana, mesesDeVentana, moverDias, resumenVentana, tramoEnVentana, type TramoEstancia,
+  ESTADO_CONTRATO_LABEL, ESTADO_RESERVA_LABEL, ESTADOS_CONTRATO, ESTADOS_RESERVA, PLATAFORMA_LABEL, TIPO_RENTA_LABEL, TIPOS_RENTA,
+  diasParaVencer, gruposDePropiedades, mesesDeReservas, noches,
+} from '../../../domain/rentas/logica'
+import {
+  carriles, contratosDeOcupacion, diasDeVentana, finDeContrato, mesesDeVentana, moverDias, resumenVentana, tramoContrato, tramoEnVentana,
+  type TramoEstancia,
 } from '../../../domain/rentas/calendario'
 import { monedaDeReserva } from '../../../domain/rentas/finanzas'
 import { etiquetaPais } from '../../../domain/shared/paises'
@@ -16,7 +22,7 @@ import { FilterChips } from '../../shared/FilterChips'
 import { StatusBadge } from '../../shared/StatusBadge'
 import { tint } from '../../shared/statusTone'
 import { OpcionesPropiedad } from '../OpcionesPropiedad'
-import { TONO_RESERVA, barraFiltros, campo, encabezadoTab, tenue } from '../ui'
+import { TONO_CONTRATO, TONO_RESERVA, barraFiltros, campo, encabezadoTab, tenue } from '../ui'
 
 interface Props {
   propiedades: PropiedadRenta[]
@@ -24,6 +30,10 @@ interface Props {
   proyectos: Proyecto[]
   /** Para la moneda del total de cada reserva. */
   liquidaciones: Map<string, LiquidacionRenta>
+  /** Arrendamientos: ocupan las propiedades de largo plazo (los de administración no se dibujan). */
+  contratos: ContratoRenta[]
+  /** ¿Puede ver Contratos? Sin eso el calendario sólo lleva las propiedades de corto plazo. */
+  verContratos: boolean
   hoy: string
   cargando?: boolean
 }
@@ -49,6 +59,12 @@ const BARRA: Record<EstadoReservaRenta, CSSProperties> = {
   completada: { background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: '1px solid var(--at-line-strong)' },
   cancelada:  { background: 'var(--at-danger-tint)', color: 'var(--at-danger-strong)', border: '1px dashed var(--at-danger-border)', textDecoration: 'line-through' },
 }
+/** Contratos: un tono distinto al de las reservas para que no se confundan. */
+const BARRA_CONTRATO: Record<EstadoContratoRenta, CSSProperties> = {
+  vigente:    { background: 'var(--at-success-tint)', color: 'var(--at-success-strong)', border: '1px solid var(--at-success)' },
+  finalizado: { background: 'var(--at-chip)', color: 'var(--at-ink-2)', border: '1px solid var(--at-line-strong)' },
+  cancelado:  BARRA.cancelada,
+}
 /** Rayado de los días en que la propiedad no se puede rentar (en mantenimiento). */
 const RAYADO = 'repeating-linear-gradient(135deg, transparent 0 7px, var(--at-line-strong) 7px 8px)'
 
@@ -63,26 +79,41 @@ const mesCorto = (mes: string) => etiquetaMes(mes).slice(0, 3)
 
 const fechaCorta = (f: string) => formatFechaCalendario(f, { day: 'numeric', month: 'short' })
 
+/** Lo que ocupa una fila: una estancia o un contrato de arrendamiento. */
+type Ocupante = { tipo: 'reserva'; r: ReservaUnificada } | { tipo: 'contrato'; c: ContratoRenta }
+const claveOcupante = (o: Ocupante) => (o.tipo === 'reserva' ? `${o.r.origen}-${o.r.id}` : `contrato-${o.c.id}`)
+
 interface Fila {
   propiedad: PropiedadRenta
-  barras: { reserva: ReservaUnificada; tramo: TramoEstancia; carril: number }[]
+  barras: (Ocupante & { tramo: TramoEstancia; carril: number })[]
   carriles: number
 }
 
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** «Inquilino · 1 ene 2026 → 31 dic 2026 · USD 800.00/mes · Vigente». */
+function resumenContrato(c: ContratoRenta): string {
+  const fin = finDeContrato(c)
+  const vigencia = fin === null ? `desde ${fechaCorta(c.fecha_inicio)} (plazo indefinido)` : `${fechaCorta(c.fecha_inicio)} → ${fechaCorta(fin)}`
+  return `${c.inquilino_nombre} · ${vigencia} · ${formatCurrency(c.renta_mensual, c.moneda)}/mes · ${ESTADO_CONTRATO_LABEL[c.estado]}`
+}
+
 /**
- * Calendario de reservas de toda la cartera de corto plazo: una fila por
- * propiedad (agrupadas por condominio) y una barra por estancia, como el
- * multicalendario de las plataformas. Se filtra por condominio o por
- * propiedad; tocar una barra abre el detalle de la reserva.
+ * Calendario de ocupación de toda la cartera: una fila por propiedad
+ * (agrupadas por condominio) con una barra por estancia y, en las de largo
+ * plazo, una por contrato de arrendamiento; como el multicalendario de las
+ * plataformas. Se filtra por tipo de renta, condominio o propiedad; tocar una
+ * barra abre su detalle.
  */
-export default function CalendarioTab({ propiedades, reservas, proyectos, liquidaciones, hoy, cargando }: Props) {
+export default function CalendarioTab({ propiedades, reservas, proyectos, liquidaciones, contratos, verContratos, hoy, cargando }: Props) {
   const navigate = useNavigate()
   const [vista, setVista] = useState<Vista>('31')
   const [inicio, setInicio] = useState(() => moverDias(hoy, -2))
+  const [tipoFiltro, setTipoFiltro] = useState<'' | TipoPropiedadRenta>('')
   const [proyectoFiltro, setProyectoFiltro] = useState('')
   const [propiedadFiltro, setPropiedadFiltro] = useState('')
   const [verCanceladas, setVerCanceladas] = useState(false)
-  const [detalle, setDetalle] = useState<ReservaUnificada | null>(null)
+  const [detalle, setDetalle] = useState<Ocupante | null>(null)
 
   const { dias: n, minDia, paso } = VISTAS[vista]
   const dias = useMemo(() => diasDeVentana(inicio, n), [inicio, n])
@@ -90,33 +121,45 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
   const fin = dias[dias.length - 1] ?? inicio
 
   const nombreProyecto = useMemo(() => new Map(proyectos.map(p => [p.id, p.nombre])), [proyectos])
-  const deCortoPlazo = useMemo(() => propiedades.filter(p => p.tipo_renta === 'corto_plazo'), [propiedades])
+  // Sin permiso de Contratos, las de largo plazo quedarían vacías: sólo corto plazo.
+  const enCalendario = useMemo(
+    () => (verContratos ? propiedades : propiedades.filter(p => p.tipo_renta === 'corto_plazo')),
+    [propiedades, verContratos])
+  const arrendamientos = useMemo(() => (verContratos ? contratosDeOcupacion(contratos) : []), [contratos, verContratos])
   const propiedadPorId = useMemo(() => new Map(propiedades.map(p => [p.id, p])), [propiedades])
 
-  // Condominios que tienen alguna propiedad de corto plazo (y las independientes, si hay).
+  const tiposPresentes = useMemo(() => TIPOS_RENTA.filter(t => enCalendario.some(p => p.tipo_renta === t)), [enCalendario])
+  // Condominios que tienen alguna propiedad en el calendario (y las independientes, si hay).
   const opcionesProyecto = useMemo(() => {
-    const ids = new Set(deCortoPlazo.map(p => p.project_id))
+    const ids = new Set(enCalendario.map(p => p.project_id))
     const conProyecto = proyectos.filter(p => ids.has(p.id)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
     return { conProyecto, hayIndependientes: ids.has(null) }
-  }, [deCortoPlazo, proyectos])
+  }, [enCalendario, proyectos])
 
-  const enProyecto = useMemo(() => deCortoPlazo.filter(p =>
-    proyectoFiltro === '' || (proyectoFiltro === INDEPENDIENTES ? p.project_id === null : p.project_id === proyectoFiltro)),
-  [deCortoPlazo, proyectoFiltro])
+  const enProyecto = useMemo(() => enCalendario.filter(p =>
+    (tipoFiltro === '' || p.tipo_renta === tipoFiltro)
+    && (proyectoFiltro === '' || (proyectoFiltro === INDEPENDIENTES ? p.project_id === null : p.project_id === proyectoFiltro))),
+  [enCalendario, tipoFiltro, proyectoFiltro])
 
-  // Reservas de cada propiedad que se ven en la ventana.
+  // Lo que se ve de cada propiedad en la ventana: estancias y contratos.
   const porPropiedad = useMemo(() => {
-    const m = new Map<string, { reserva: ReservaUnificada; tramo: TramoEstancia }[]>()
+    const m = new Map<string, (Ocupante & { tramo: TramoEstancia })[]>()
+    const agregar = (propiedadId: string, o: Ocupante, tramo: TramoEstancia | null) => {
+      if (!tramo) return
+      const lista = m.get(propiedadId) ?? []
+      lista.push({ ...o, tramo })
+      m.set(propiedadId, lista)
+    }
     for (const r of reservas) {
       if (r.estado === 'cancelada' && !verCanceladas) continue
-      const tramo = tramoEnVentana(r, inicio, n)
-      if (!tramo) continue
-      const lista = m.get(r.propiedad_id) ?? []
-      lista.push({ reserva: r, tramo })
-      m.set(r.propiedad_id, lista)
+      agregar(r.propiedad_id, { tipo: 'reserva', r }, tramoEnVentana(r, inicio, n))
+    }
+    for (const c of arrendamientos) {
+      if (c.estado === 'cancelado' && !verCanceladas) continue
+      agregar(c.propiedad_id, { tipo: 'contrato', c }, tramoContrato(c, inicio, n))
     }
     return m
-  }, [reservas, verCanceladas, inicio, n])
+  }, [reservas, arrendamientos, verCanceladas, inicio, n])
 
   // Las inactivas no se rentan: sólo salen si tienen algo en la ventana.
   const visibles = useMemo(() => enProyecto.filter(p =>
@@ -133,8 +176,8 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
   })), [visibles, nombreProyecto, porPropiedad])
 
   const resumen = useMemo(
-    () => resumenVentana(visibles.map(p => p.id), reservas, inicio, n, hoy),
-    [visibles, reservas, inicio, n, hoy])
+    () => resumenVentana(visibles.map(p => p.id), reservas, inicio, n, hoy, arrendamientos),
+    [visibles, reservas, inicio, n, hoy, arrendamientos])
 
   // Para saltar a un mes: de un año atrás a uno adelante, más los que tengan reservas.
   const opcionesMes = useMemo(() => {
@@ -160,17 +203,19 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
   }
   const columnaDia = (i: number) => `${2 + 2 * i} / span 2`
 
-  const irAReservas = (r: ReservaUnificada) => {
-    const qs = new URLSearchParams({ propiedad: r.propiedad_id, mes: r.fecha_entrada.slice(0, 7) })
-    navigate(`/rentas/reservas?${qs.toString()}`)
+  /** A la pestaña de lo que se tocó, ya filtrada por su propiedad (y mes, en Reservas). */
+  const irA = (o: Ocupante) => {
+    const qs = o.tipo === 'reserva'
+      ? new URLSearchParams({ propiedad: o.r.propiedad_id, mes: o.r.fecha_entrada.slice(0, 7) })
+      : new URLSearchParams({ propiedad: o.c.propiedad_id })
+    navigate(`/rentas/${o.tipo === 'reserva' ? 'reservas' : 'contratos'}?${qs.toString()}`)
   }
-
-  const conProyectoElegido = proyectoFiltro === '' ? deCortoPlazo : enProyecto
+  const hayContratosALaVista = verContratos && (enCalendario.some(p => p.tipo_renta !== 'corto_plazo') || arrendamientos.length > 0)
 
   return (
     <div>
       <div style={encabezadoTab}>
-        <h2 style={{ margin: 0 }}>Calendario de reservas</h2>
+        <h2 style={{ margin: 0 }}>{verContratos ? 'Calendario de ocupación' : 'Calendario de reservas'}</h2>
       </div>
 
       <div style={barraFiltros}>
@@ -191,6 +236,14 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
       </div>
 
       <div style={barraFiltros}>
+        {tiposPresentes.length > 1 && (
+          <select value={tipoFiltro} aria-label="Filtrar por tipo de renta"
+            onChange={e => { setTipoFiltro(e.target.value as '' | TipoPropiedadRenta); setPropiedadFiltro('') }}
+            style={{ ...campo, maxWidth: '200px' }}>
+            <option value="">Todos los tipos</option>
+            {tiposPresentes.map(t => <option key={t} value={t}>{TIPO_RENTA_LABEL[t]}</option>)}
+          </select>
+        )}
         {(opcionesProyecto.conProyecto.length + (opcionesProyecto.hayIndependientes ? 1 : 0)) > 1 && (
           <select value={proyectoFiltro} aria-label="Filtrar por condominio"
             onChange={e => { setProyectoFiltro(e.target.value); setPropiedadFiltro('') }}
@@ -203,7 +256,7 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
         <select value={propiedadFiltro} onChange={e => setPropiedadFiltro(e.target.value)} aria-label="Filtrar por propiedad"
           style={{ ...campo, maxWidth: '260px' }}>
           <option value="">Todas las propiedades</option>
-          <OpcionesPropiedad propiedades={conProyectoElegido} proyectos={proyectos} />
+          <OpcionesPropiedad propiedades={enProyecto} proyectos={proyectos} />
         </select>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '14px', cursor: 'pointer' }}>
           <input type="checkbox" checked={verCanceladas} onChange={e => setVerCanceladas(e.target.checked)} />
@@ -211,8 +264,11 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
         </label>
       </div>
 
-      {deCortoPlazo.length === 0 ? (
-        cargando ? <p style={tenue}>Cargando…</p> : (
+      {enCalendario.length === 0 ? (
+        cargando ? <p style={tenue}>Cargando…</p> : verContratos ? (
+          <EmptyState icon="🗓️" title="No hay propiedades"
+            description="El calendario muestra las reservas y los contratos de arrendamiento de tus propiedades. Registra una en la pestaña Propiedades." />
+        ) : (
           <EmptyState icon="🗓️" title="No hay propiedades de corto plazo"
             description="El calendario muestra las reservas de las propiedades de tipo «Corto plazo (STR)». Registra una en la pestaña Propiedades." />
         )
@@ -223,13 +279,14 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
             {' · '}{visibles.length} propiedad{visibles.length === 1 ? '' : 'es'}
             {resumen.ocupacionPct !== null && <> · Ocupación <strong style={{ color: 'var(--at-ink)' }}>{resumen.ocupacionPct}%</strong> ({resumen.nochesOcupadas} de {resumen.nochesPosibles} noches)</>}
             {' · '}{resumen.llegadas} llegada{resumen.llegadas === 1 ? '' : 's'} · {resumen.salidas} salida{resumen.salidas === 1 ? '' : 's'}
+            {resumen.contratosQueVencen > 0 && <> · {plural(resumen.contratosQueVencen, 'contrato vence', 'contratos vencen')}</>}
             {resumen.libresHoy !== null && <> · {resumen.libresHoy} libre{resumen.libresHoy === 1 ? '' : 's'} hoy</>}
           </p>
 
           {visibles.length === 0 ? (
             <p style={{ ...tenue, fontStyle: 'italic' }}>Ninguna propiedad coincide con el filtro.</p>
           ) : (
-            <div role="region" aria-label="Calendario de reservas" tabIndex={0}
+            <div role="region" aria-label={verContratos ? 'Calendario de ocupación' : 'Calendario de reservas'} tabIndex={0}
               style={{
                 overflow: 'auto', maxHeight: '72vh', border: '1px solid var(--at-line)', borderRadius: '12px',
                 background: 'var(--at-surface)', overscrollBehaviorX: 'contain',
@@ -283,10 +340,20 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
                     const p = f.propiedad
                     const enMantenimiento = p.estado === 'mantenimiento'
                     // Con el encabezado del grupo a la vista, repetir el condominio en cada fila sobra.
-                    const segunda = p.codigo || (grupos.length > 1 ? null : p.project_id ? nombreProyecto.get(p.project_id) : 'Independiente')
+                    const segunda = [
+                      p.codigo,
+                      p.tipo_renta !== 'corto_plazo' ? TIPO_RENTA_LABEL[p.tipo_renta] : null,
+                      grupos.length > 1 ? null : p.project_id ? nombreProyecto.get(p.project_id) : 'Independiente',
+                    ].filter(Boolean).join(' · ')
+                    const nReservas = f.barras.filter(b => b.tipo === 'reserva').length
+                    const nContratos = f.barras.length - nReservas
+                    const cuenta = [
+                      nReservas > 0 || nContratos === 0 ? plural(nReservas, 'reserva', 'reservas') : null,
+                      nContratos > 0 ? plural(nContratos, 'contrato', 'contratos') : null,
+                    ].filter(Boolean).join(' y ')
                     return (
                       <div key={p.id} role="group"
-                        aria-label={`${p.nombre}: ${f.barras.length} reserva${f.barras.length === 1 ? '' : 's'} en el periodo`}
+                        aria-label={`${p.nombre}: ${cuenta} en el periodo`}
                         style={{ ...plantilla, gridTemplateRows: `repeat(${f.carriles}, ${ALTO_CARRIL}px)`, borderBottom: '1px solid var(--at-line)' }}>
                         <div style={celdaNombre}>
                           <span style={{ fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={p.nombre}>
@@ -307,26 +374,45 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
                               : d < hoy ? 'var(--at-surface-2)' : undefined,
                           }} />
                         ))}
-                        {f.barras.map(({ reserva: r, tramo: t, carril }) => {
+                        {f.barras.map(b => {
+                          const { tramo: t, carril } = b
                           const diasVisibles = (t.hasta - t.desde) / 2
-                          const conMonto = r.monto_total !== null && diasVisibles * minDia >= 170
-                          const monto = r.monto_total === null ? '' : formatCurrency(r.monto_total, monedaDeReserva(r, liquidaciones))
-                          const nN = noches(r.fecha_entrada, r.fecha_salida)
-                          const resumenBarra = `${r.huesped_nombre} · ${fechaCorta(r.fecha_entrada)} → ${fechaCorta(r.fecha_salida)} (${nN} noche${nN === 1 ? '' : 's'}) · ${PLATAFORMA_LABEL[r.plataforma]} · ${ESTADO_RESERVA_LABEL[r.estado]}${monto ? ` · ${monto}` : ''}`
+                          let nombre: string, monto: string, resumenBarra: string, estilo: CSSProperties
+                          if (b.tipo === 'reserva') {
+                            const r = b.r
+                            const nN = noches(r.fecha_entrada, r.fecha_salida)
+                            nombre = r.huesped_nombre
+                            monto = r.monto_total === null ? '' : formatCurrency(r.monto_total, monedaDeReserva(r, liquidaciones))
+                            resumenBarra = `Ver la reserva: ${r.huesped_nombre} · ${fechaCorta(r.fecha_entrada)} → ${fechaCorta(r.fecha_salida)} (${nN} noche${nN === 1 ? '' : 's'}) · ${PLATAFORMA_LABEL[r.plataforma]} · ${ESTADO_RESERVA_LABEL[r.estado]}${monto ? ` · ${monto}` : ''}`
+                            estilo = BARRA[r.estado]
+                          } else {
+                            nombre = `📝 ${b.c.inquilino_nombre}`
+                            monto = `${formatCurrency(b.c.renta_mensual, b.c.moneda)}/mes`
+                            resumenBarra = `Ver el contrato: ${resumenContrato(b.c)}`
+                            estilo = BARRA_CONTRATO[b.c.estado]
+                          }
+                          const conMonto = monto !== '' && diasVisibles * minDia >= 170
                           return (
-                            <button key={`${r.origen}-${r.id}`} type="button" onClick={() => setDetalle(r)}
-                              title={resumenBarra} aria-label={`Ver la reserva: ${resumenBarra}`}
+                            <button key={claveOcupante(b)} type="button" onClick={() => setDetalle(b)}
+                              title={resumenBarra} aria-label={resumenBarra}
                               style={{
-                                ...BARRA[r.estado],
+                                ...estilo,
                                 gridColumn: `${2 + t.desde} / ${2 + t.hasta}`, gridRow: carril + 1, zIndex: 1,
                                 alignSelf: 'center', height: '30px', margin: '0 1px', minWidth: 0,
                                 borderTopLeftRadius: t.cortaInicio ? 0 : '999px', borderBottomLeftRadius: t.cortaInicio ? 0 : '999px',
                                 borderTopRightRadius: t.cortaFin ? 0 : '999px', borderBottomRightRadius: t.cortaFin ? 0 : '999px',
-                                display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0 0.65rem',
-                                font: 'inherit', fontSize: '12px', fontWeight: 600, cursor: 'pointer', overflow: 'hidden', textAlign: 'left',
+                                display: 'flex', alignItems: 'center', padding: '0 0.65rem',
+                                // `clip` (no `hidden`): recorta sin volverse contenedor de desplazamiento, así el nombre puede quedarse fijo.
+                                font: 'inherit', fontSize: '12px', fontWeight: 600, cursor: 'pointer', overflow: 'clip', textAlign: 'left',
                               }}>
-                              <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.huesped_nombre}</span>
-                              {conMonto && <span style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums', opacity: 0.9 }}>{monto}</span>}
+                              {/* En una barra larga que empezó atrás, la etiqueta se queda junto a la columna de propiedades al desplazar. */}
+                              <span style={{
+                                display: 'flex', gap: '0.6rem', flex: '0 1 auto', minWidth: 0, maxWidth: '100%',
+                                position: 'sticky', left: `calc(${COL_NOMBRE} + 0.65rem)`,
+                              }}>
+                                <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nombre}</span>
+                                {conMonto && <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', opacity: 0.85 }}>{monto}</span>}
+                              </span>
                             </button>
                           )
                         })}
@@ -345,25 +431,93 @@ export default function CalendarioTab({ propiedades, reservas, proyectos, liquid
                 {ESTADO_RESERVA_LABEL[e]}
               </span>
             ))}
+            {hayContratosALaVista && ESTADOS_CONTRATO.filter(e => e !== 'cancelado' || verCanceladas).map(e => (
+              <span key={e} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', ...tenue }}>
+                <span aria-hidden="true" style={{ ...BARRA_CONTRATO[e], width: '22px', height: '12px', borderRadius: '999px', display: 'inline-block' }} />
+                Contrato {ESTADO_CONTRATO_LABEL[e].toLowerCase()}
+              </span>
+            ))}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', ...tenue }}>
               <span aria-hidden="true" style={{ width: '22px', height: '12px', borderRadius: '3px', display: 'inline-block', background: RAYADO, border: '1px solid var(--at-line)' }} />
               En mantenimiento
             </span>
           </div>
           <p style={{ ...tenue, marginTop: '0.5rem' }}>
-            Cada barra empieza la tarde del check-in y termina la mañana del check-out: una salida y una entrada el mismo día se ven seguidas.
+            Cada reserva empieza la tarde del check-in y termina la mañana del check-out: una salida y una entrada el mismo día se ven seguidas.
+            {hayContratosALaVista && ' Los contratos de arrendamiento (📝) ocupan días completos; los de plazo indefinido siguen hasta el borde.'}
           </p>
         </>
       )}
 
-      {detalle && (
+      {detalle?.tipo === 'reserva' && (
         <DetalleReserva
-          r={detalle} propiedad={propiedadPorId.get(detalle.propiedad_id)} nombreProyecto={nombreProyecto}
-          monto={detalle.monto_total === null ? null : formatCurrency(detalle.monto_total, monedaDeReserva(detalle, liquidaciones))}
-          onCerrar={() => setDetalle(null)} onIrAReservas={() => irAReservas(detalle)}
+          r={detalle.r} propiedad={propiedadPorId.get(detalle.r.propiedad_id)} nombreProyecto={nombreProyecto}
+          monto={detalle.r.monto_total === null ? null : formatCurrency(detalle.r.monto_total, monedaDeReserva(detalle.r, liquidaciones))}
+          onCerrar={() => setDetalle(null)} onIrAReservas={() => irA(detalle)}
+        />
+      )}
+      {detalle?.tipo === 'contrato' && (
+        <DetalleContrato
+          c={detalle.c} propiedad={propiedadPorId.get(detalle.c.propiedad_id)} nombreProyecto={nombreProyecto} hoy={hoy}
+          onCerrar={() => setDetalle(null)} onIrAContratos={() => irA(detalle)}
         />
       )}
     </div>
+  )
+}
+
+/** Las filas «etiqueta: valor» de un detalle. */
+function ListaDetalle({ filas }: { filas: [string, ReactNode][] }) {
+  return (
+    <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '0.5rem 1rem', margin: 0, fontSize: '14px' }}>
+      {filas.map(([k, v]) => (
+        <div key={k} style={{ display: 'contents' }}>
+          <dt style={{ color: 'var(--at-ink-3)' }}>{k}</dt>
+          <dd style={{ margin: 0 }}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const fechaLarga = (f: string) => formatFechaCalendario(f, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+const lugarDe = (p: PropiedadRenta | undefined, nombreProyecto: ReadonlyMap<string, string>) =>
+  (p?.project_id ? `🏢 ${nombreProyecto.get(p.project_id) ?? 'Condominio'}` : 'Independiente')
+
+function DetalleContrato({ c, propiedad, nombreProyecto, hoy, onCerrar, onIrAContratos }: {
+  c: ContratoRenta
+  propiedad: PropiedadRenta | undefined
+  nombreProyecto: ReadonlyMap<string, string>
+  hoy: string
+  onCerrar: () => void
+  onIrAContratos: () => void
+}) {
+  const fin = finDeContrato(c)
+  const vence = diasParaVencer(c, hoy)
+  const filas: [string, ReactNode][] = [
+    ['Propiedad', <>{propiedad?.nombre ?? 'Propiedad'} <span style={tenue}>({lugarDe(propiedad, nombreProyecto)})</span></>],
+    ['Inicio', fechaLarga(c.fecha_inicio)],
+    ['Fin', c.fecha_fin ? fechaLarga(c.fecha_fin) : fin === null ? 'Plazo indefinido' : `Sin fecha (cerrado el ${fechaLarga(fin)})`],
+    ['Renta mensual', formatCurrency(c.renta_mensual, c.moneda)],
+  ]
+  if (c.deposito !== null) filas.push(['Depósito', formatCurrency(c.deposito, c.moneda)])
+  if (c.dia_pago !== null) filas.push(['Día de pago', `${c.dia_pago} de cada mes`])
+  if (c.inquilino_telefono || c.inquilino_email) filas.push(['Contacto', [c.inquilino_telefono, c.inquilino_email].filter(Boolean).join(' · ')])
+  if (c.notas) filas.push(['Notas', c.notas])
+
+  return (
+    <EditModal title={c.inquilino_nombre}
+      subtitle={<span style={{ display: 'inline-flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+        <StatusBadge tone={TONO_CONTRATO[c.estado]}>Arrendamiento · {ESTADO_CONTRATO_LABEL[c.estado]}</StatusBadge>
+        {vence !== null && vence < 0 && <StatusBadge tone="danger">Venció hace {plural(-vence, 'día', 'días')}</StatusBadge>}
+      </span>}
+      onClose={onCerrar} size="sm"
+      footer={<>
+        <Button variant="secondary" onClick={onCerrar}>Cerrar</Button>
+        <Button onClick={onIrAContratos}>Ver en Contratos</Button>
+      </>}>
+      <ListaDetalle filas={filas} />
+    </EditModal>
   )
 }
 
@@ -376,7 +530,7 @@ function DetalleReserva({ r, propiedad, nombreProyecto, monto, onCerrar, onIrARe
   onIrAReservas: () => void
 }) {
   const n = noches(r.fecha_entrada, r.fecha_salida)
-  const lugar = propiedad?.project_id ? `🏢 ${nombreProyecto.get(propiedad.project_id) ?? 'Condominio'}` : 'Independiente'
+  const lugar = lugarDe(propiedad, nombreProyecto)
   const huespedes = [
     `${r.num_huespedes} huésped${r.num_huespedes === 1 ? '' : 'es'}`,
     r.num_ninos > 0 ? `${r.num_ninos} niño${r.num_ninos === 1 ? '' : 's'}` : null,
@@ -386,8 +540,8 @@ function DetalleReserva({ r, propiedad, nombreProyecto, monto, onCerrar, onIrARe
   const hora = (h: string | null) => (h ? ` · ${h.slice(0, 5)}` : '')
   const filas: [string, ReactNode][] = [
     ['Propiedad', <>{propiedad?.nombre ?? 'Propiedad'} <span style={tenue}>({lugar})</span></>],
-    ['Llegada', `${formatFechaCalendario(r.fecha_entrada, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${hora(r.hora_llegada_estimada)}`],
-    ['Salida', `${formatFechaCalendario(r.fecha_salida, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${hora(r.hora_salida_estimada)}`],
+    ['Llegada', `${fechaLarga(r.fecha_entrada)}${hora(r.hora_llegada_estimada)}`],
+    ['Salida', `${fechaLarga(r.fecha_salida)}${hora(r.hora_salida_estimada)}`],
     ['Noches', String(n)],
     ['Huéspedes', huespedes],
     ['Plataforma', `${PLATAFORMA_LABEL[r.plataforma]}${r.codigo_confirmacion ? ` · ${r.codigo_confirmacion}` : ''}`],
@@ -403,14 +557,7 @@ function DetalleReserva({ r, propiedad, nombreProyecto, monto, onCerrar, onIrARe
         <Button variant="secondary" onClick={onCerrar}>Cerrar</Button>
         <Button onClick={onIrAReservas}>Ver en Reservas</Button>
       </>}>
-      <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '0.5rem 1rem', margin: 0, fontSize: '14px' }}>
-        {filas.map(([k, v]) => (
-          <div key={k} style={{ display: 'contents' }}>
-            <dt style={{ color: 'var(--at-ink-3)' }}>{k}</dt>
-            <dd style={{ margin: 0 }}>{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <ListaDetalle filas={filas} />
       {r.origen === 'condominio' && (
         <p style={{ ...tenue, marginTop: '1rem' }}>
           🏢 Esta reserva es de una unidad de condominio: el check-in, los huéspedes y el housekeeping se llevan en{' '}

@@ -2,13 +2,20 @@
 // días: entra la tarde del check-in, sale la mañana del check-out), los carriles
 // cuando dos estancias se cruzan y la ocupación del periodo.
 import { describe, it, expect } from 'vitest'
-import type { ReservaUnificada } from '../../../types'
-import { carriles, diasDeVentana, mesesDeVentana, moverDias, resumenVentana, tramoEnVentana } from '../calendario'
+import type { ContratoRenta, ReservaUnificada } from '../../../types'
+import {
+  carriles, contratosDeOcupacion, diasDeVentana, finDeContrato, mesesDeVentana, moverDias, resumenVentana, tramoContrato, tramoEnVentana,
+} from '../calendario'
 
 const reserva = (id: string, propiedad_id: string, entrada: string, salida: string, extra: Partial<ReservaUnificada> = {}) => ({
   id, origen: 'rentas', propiedad_id, huesped_nombre: id, fecha_entrada: entrada, fecha_salida: salida, num_huespedes: 2,
   monto_total: null, estado: 'confirmada', ...extra,
 }) as ReservaUnificada
+
+const contrato = (id: string, propiedad_id: string, inicio: string, fin: string | null, extra: Partial<ContratoRenta> = {}) => ({
+  id, propiedad_id, inquilino_nombre: id, fecha_inicio: inicio, fecha_fin: fin, estado: 'vigente', tipo: 'arrendamiento',
+  renta_mensual: 500, moneda: 'USD', updated_at: '', ...extra,
+}) as ContratoRenta
 
 describe('diasDeVentana / mesesDeVentana', () => {
   it('cruza fin de mes y de año sin correrse un día', () => {
@@ -115,5 +122,53 @@ describe('resumenVentana', () => {
   it('sin propiedades no hay porcentaje, y fuera de la ventana no hay «libres hoy»', () => {
     expect(resumenVentana([], [], inicio, n, '2026-12-01').ocupacionPct).toBeNull()
     expect(resumenVentana(['p1'], [], inicio, n, '2027-01-15').libresHoy).toBeNull()
+  })
+})
+
+describe('contratos', () => {
+  const inicio = '2026-12-01'
+
+  it('sólo los arrendamientos ocupan', () => {
+    const lista = [contrato('a', 'p', '2026-01-01', null), contrato('b', 'p', '2026-01-01', null, { tipo: 'administracion' })]
+    expect(contratosDeOcupacion(lista).map(c => c.id)).toEqual(['a'])
+  })
+
+  it('ocupa días completos, con el día de fin incluido', () => {
+    // 3 al 5 de diciembre: de la mañana del día 2 (4) al final del día 4 (10).
+    expect(tramoContrato(contrato('a', 'p', '2026-12-03', '2026-12-05'), inicio, 14))
+      .toEqual({ desde: 4, hasta: 10, cortaInicio: false, cortaFin: false })
+  })
+
+  it('uno de plazo indefinido sigue más allá de la ventana', () => {
+    expect(tramoContrato(contrato('a', 'p', '2026-06-01', null), inicio, 14))
+      .toEqual({ desde: 0, hasta: 28, cortaInicio: true, cortaFin: true })
+  })
+
+  it('uno finalizado sin fecha de fin termina el día en que se cerró', () => {
+    const c = contrato('a', 'p', '2026-06-01', null, { estado: 'finalizado', updated_at: '2026-12-04T12:00:00' })
+    expect(finDeContrato(c)).toBe('2026-12-04')
+    expect(tramoContrato(c, inicio, 14)).toEqual({ desde: 0, hasta: 8, cortaInicio: true, cortaFin: false })
+    // Sin fecha de cierre legible no se dibuja para siempre: queda en su inicio.
+    expect(finDeContrato({ ...c, updated_at: '' })).toBe('2026-06-01')
+  })
+
+  it('fuera de la ventana, o con el fin antes del inicio, no se ve', () => {
+    expect(tramoContrato(contrato('a', 'p', '2026-01-01', '2026-11-30'), inicio, 14)).toBeNull()
+    expect(tramoContrato(contrato('b', 'p', '2026-12-20', null), inicio, 14)).toBeNull()
+    expect(tramoContrato(contrato('c', 'p', '2026-12-05', '2026-12-03'), inicio, 14)).toBeNull()
+  })
+
+  it('el resumen suma sus días, cuenta los que vencen y la propiedad no está libre', () => {
+    const contratos = [
+      contrato('a', 'p2', '2026-06-01', '2026-12-04'),               // 4 días (1-4), vence en la ventana
+      contrato('b', 'p2', '2026-12-08', null),                       // 3 días (8-10)
+      contrato('x', 'p2', '2026-12-05', '2026-12-07', { estado: 'cancelado' }),
+      contrato('adm', 'p1', '2026-01-01', null, { tipo: 'administracion' }),
+    ]
+    const reservas = [reserva('r', 'p1', '2026-12-02', '2026-12-04')] // 2 noches
+    const r = resumenVentana(['p1', 'p2'], reservas, inicio, 10, '2026-12-03', contratos)
+    expect(r.nochesOcupadas).toBe(9)
+    expect(r.contratosQueVencen).toBe(1)
+    expect(r.libresHoy).toBe(0)
   })
 })
