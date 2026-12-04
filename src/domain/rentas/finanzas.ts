@@ -25,10 +25,10 @@ export const POLITICA_CANCELACION_LABEL: Record<PoliticaCancelacionRenta, string
 }
 
 export const CATEGORIAS_GASTO: readonly CategoriaGastoRenta[] =
-  ['limpieza', 'mantenimiento', 'servicios', 'suministros', 'impuestos', 'otro']
+  ['limpieza', 'comision', 'mantenimiento', 'servicios', 'suministros', 'impuestos', 'otro']
 export const CATEGORIA_GASTO_LABEL: Record<CategoriaGastoRenta, string> = {
-  limpieza: 'Limpieza', mantenimiento: 'Mantenimiento', servicios: 'Servicios (luz, agua, internet)',
-  suministros: 'Suministros', impuestos: 'Impuestos', otro: 'Otro',
+  limpieza: 'Limpieza', comision: 'Comisión de administración', mantenimiento: 'Mantenimiento',
+  servicios: 'Servicios (luz, agua, internet)', suministros: 'Suministros', impuestos: 'Impuestos', otro: 'Otro',
 }
 export const CARGO_GASTO_LABEL: Record<CargoGastoRenta, string> = {
   propietario: 'Propietario', administradora: 'Administradora',
@@ -262,14 +262,24 @@ export interface ResumenMes {
    * (un contrato de administración con dos tramos, p. ej.): `comision` ya las suma.
    */
   comisionPct: number | null
+  /**
+   * La comisión CALCULADA del mes (base × % vigente en cada fecha). No se resta
+   * sola: se registra como gasto (categoría `comision`), como las limpiezas, y
+   * entonces entra en `gastosPropietario`. Es lo que la app propone registrar.
+   */
   comision: number
+  /** La comisión ya registrada como gasto del propietario en el mes (categoría `comision`). */
+  comisionRegistrada: number
+  /** Lo calculado que aún falta registrar: max(0, comision − comisionRegistrada). */
+  comisionPorRegistrar: number
+  /** Gastos a cargo del propietario, la comisión registrada incluida. */
   gastosPropietario: number
   gastosAdministradora: number
-  /** acreditado − comisión − gastos a cargo del propietario. */
+  /** acreditado − gastos a cargo del propietario: el estado final del mes (ingresos − gastos). */
   pagoPropietario: number
-  /** comisión − gastos que absorbe la administradora. */
+  /** comisión registrada − gastos que absorbe la administradora. */
   ingresoAdministradora: number
-  /** acreditado − todos los gastos: lo que dejó la propiedad. */
+  /** acreditado − todos los gastos (la comisión registrada incluida). */
   utilidad: number
   /** Estadías del mes sin desglose: suman su «monto total» tal cual. */
   reservasSinDesglose: number
@@ -440,12 +450,15 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     if (c.comisionable) comisionar(monto, c.cobrado_en)
   }
 
-  let gastosPropietario = 0, gastosAdministradora = 0
+  let gastosPropietario = 0, gastosAdministradora = 0, comisionRegistrada = 0
   for (const g of gastos) {
     if (g.fecha.slice(0, 7) !== mes) continue
     if ((g.moneda ?? MONEDA_DEFECTO) !== moneda) { otras.add(g.moneda); continue }
     if (g.a_cargo_de === 'administradora') gastosAdministradora += g.monto
-    else gastosPropietario += g.monto
+    else {
+      gastosPropietario += g.monto
+      if (g.categoria === 'comision') comisionRegistrada += g.monto
+    }
   }
 
   const nochesOcupadas = Math.min(dias, noches + diasContrato)
@@ -467,9 +480,11 @@ export function resumenMes({ propiedad, mes, reservas, contratos, gastos, concep
     totalHuesped: r2(totalHuesped),
     acreditadoReservas: r2(acreditadoReservas), rentaContratos: r2(rentaContratos), acreditado,
     baseComision: r2(base), comisionPct, comision,
+    comisionRegistrada: r2(comisionRegistrada), comisionPorRegistrar: r2(Math.max(0, comision - comisionRegistrada)),
     gastosPropietario: r2(gastosPropietario), gastosAdministradora: r2(gastosAdministradora),
-    pagoPropietario: r2(acreditado - comision - gastosPropietario),
-    ingresoAdministradora: r2(comision - gastosAdministradora),
+    // La comisión ya no se descuenta sola: cuenta cuando se registra como gasto.
+    pagoPropietario: r2(acreditado - gastosPropietario),
+    ingresoAdministradora: r2(comisionRegistrada - gastosAdministradora),
     utilidad: r2(acreditado - gastosPropietario - gastosAdministradora),
     reservasSinDesglose: sinDesglose,
     cancelaciones, ingresoCancelaciones: r2(ingresoCancelaciones), cancelacionesSinRegistrar,
@@ -490,7 +505,7 @@ export function resumenCarteraMes(
   propiedades: PropiedadRenta[], mes: string, reservas: ReservaUnificada[], contratos: ContratoRenta[],
   gastos: GastoRenta[], conceptos: ConceptoRenta[], liquidaciones: Map<string, LiquidacionRenta>, moneda: string = MONEDA_DEFECTO,
   cargos: CargoReservaRenta[] = [],
-): { filas: FilaCartera[]; otrasMonedas: string[]; total: Pick<ResumenMes, 'dias' | 'nochesOcupadas' | 'ocupacionPct' | 'estadias' | 'acreditado' | 'comision' | 'gastosPropietario' | 'gastosAdministradora' | 'pagoPropietario' | 'ingresoAdministradora' | 'cancelaciones' | 'ingresoCancelaciones'> } {
+): { filas: FilaCartera[]; otrasMonedas: string[]; total: Pick<ResumenMes, 'dias' | 'nochesOcupadas' | 'ocupacionPct' | 'estadias' | 'acreditado' | 'comision' | 'comisionRegistrada' | 'comisionPorRegistrar' | 'gastosPropietario' | 'gastosAdministradora' | 'pagoPropietario' | 'ingresoAdministradora' | 'cancelaciones' | 'ingresoCancelaciones'> } {
   const filas = propiedades.map(propiedad => ({
     propiedad,
     resumen: resumenMes({
@@ -512,6 +527,7 @@ export function resumenCarteraMes(
     total: {
       dias, nochesOcupadas: ocupadas, ocupacionPct: dias > 0 ? Math.round((ocupadas / dias) * 100) : 0,
       estadias: suma(r => r.estadias), acreditado: suma(r => r.acreditado), comision: suma(r => r.comision),
+      comisionRegistrada: suma(r => r.comisionRegistrada), comisionPorRegistrar: suma(r => r.comisionPorRegistrar),
       gastosPropietario: suma(r => r.gastosPropietario), gastosAdministradora: suma(r => r.gastosAdministradora),
       pagoPropietario: suma(r => r.pagoPropietario), ingresoAdministradora: suma(r => r.ingresoAdministradora),
       cancelaciones: filas.reduce((a, x) => a + x.resumen.cancelaciones, 0), ingresoCancelaciones: suma(r => r.ingresoCancelaciones),

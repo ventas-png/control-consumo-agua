@@ -36,13 +36,15 @@ const reservas: ReservaUnificada[] = [{
 const lista: LiquidacionRenta[] = [{ id: 'l1', company_id: 'c1', propiedad_id: 'p1', reserva_id: 'r1', reserva_str_id: null, moneda: 'USD', importes: { h1: 110, a1: 100, a2: 10 }, created_at: '', updated_at: '' }]
 const liquidaciones = liquidacionesPorReserva(lista)
 const gastos: GastoRenta[] = [{ id: 'g1', company_id: 'c1', propiedad_id: 'p1', fecha: '2026-02-03', categoria: 'limpieza', descripcion: 'Limpieza de salida', proveedor: null, monto: 22, moneda: 'USD', a_cargo_de: 'propietario', notas: null, created_at: '', updated_at: '' }]
+/** La comisión del mes (20 % de 90) ya registrada como gasto. */
+const comisionRegistrada: GastoRenta = { ...gastos[0], id: 'g-com', fecha: '2026-02-28', categoria: 'comision', descripcion: 'Comisión de administración (20%) · febrero de 2026', monto: 18 }
 const todos = { ver: true, crear: true, editar: true, eliminar: true }
 const soloVer = { ver: true, crear: false, editar: false, eliminar: false }
 
-function montar(permisos = todos, permisosReservas = todos) {
+function montar(permisos = todos, permisosReservas = todos, susGastos = gastos) {
   return render(
     <FinanzasTab propiedades={propiedades} reservas={reservas} contratos={[]} conceptos={conceptos} liquidaciones={liquidaciones}
-      gastos={gastos} proyectos={[]} companyId="c1" hoy="2026-02-10" permisos={permisos} permisosReservas={permisosReservas} cargando={false} />,
+      gastos={susGastos} proyectos={[]} companyId="c1" hoy="2026-02-10" permisos={permisos} permisosReservas={permisosReservas} cargando={false} />,
   )
 }
 const fila = (texto: RegExp) => screen.getAllByRole('row').find(r => texto.test(r.textContent ?? '')) as HTMLElement
@@ -55,8 +57,8 @@ describe('cartera', () => {
     const f = fila(/Apto 1D SQ/)
     expect(f.textContent).toMatch(/7%/)        // 2 de 28 noches
     expect(f.textContent).toMatch(/90[.,]00/)  // acreditado: 100 − 10
-    expect(f.textContent).toMatch(/18[.,]00/)  // comisión 20%
-    expect(f.textContent).toMatch(/50[.,]00/)  // a pagar: 90 − 18 − 22
+    expect(f.textContent).toMatch(/18[.,]00 por registrar/)  // comisión 20%, aún no registrada como gasto
+    expect(f.textContent).toMatch(/68[.,]00/)  // a recibir: 90 − 22 (la comisión cuenta al registrarla)
     expect(within(fila(/Casa Lago/)).getByText('sin %')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Descargar estado/ })).toBeNull()
   })
@@ -70,8 +72,8 @@ describe('cartera', () => {
 })
 
 describe('el mes de una propiedad', () => {
-  function abrir(permisos = todos, permisosReservas = todos) {
-    montar(permisos, permisosReservas)
+  function abrir(permisos = todos, permisosReservas = todos, susGastos = gastos) {
+    montar(permisos, permisosReservas, susGastos)
     fireEvent.click(screen.getByRole('button', { name: 'Ver el mes de Apto 1D SQ' }))
   }
 
@@ -100,13 +102,41 @@ describe('el mes de una propiedad', () => {
     expect(cal.getByRole('columnheader', { name: 'Tarifa al huésped' })).toBeTruthy()
   })
 
-  it('estado del propietario, ocupación y gastos del mes', () => {
+  it('estado del propietario: ingresos − gastos a su cargo; la comisión calculada queda por registrar', () => {
     abrir()
     const estado = screen.getByRole('region', { name: 'Estado del propietario' })
-    expect(estado.textContent).toMatch(/Comisión de administración \(20%\)/)
-    expect(estado.textContent).toMatch(/Acreditación a recibir en cuenta.*50[.,]00/)
+    expect(estado.textContent).toMatch(/Ingresos del mes \(acreditación\)\s*USD 90[.,]00/)
+    expect(estado.textContent).toMatch(/− Gastos a su cargo\s*USD 22[.,]00\s*Limpieza\s*USD 22[.,]00/)
+    expect(estado.textContent).toMatch(/Acreditación a recibir en cuenta\s*USD 68[.,]00/)
+    expect(within(estado).getByRole('note').textContent).toMatch(/Comisión de administración \(20%\) por registrar: USD 18[.,]00, calculada sobre USD 90[.,]00/)
     expect(screen.getByRole('region', { name: 'Ocupación del mes' }).textContent).toMatch(/2 noches ocupadas/)
     expect(within(screen.getByRole('region', { name: 'Gastos del mes' })).getByText('Limpieza de salida')).toBeTruthy()
+    // El estado va abajo, después del calendario y junto a los gastos; arriba quedan ocupación e ingresos.
+    const calendario = screen.getByRole('region', { name: 'Calendario del mes' })
+    expect(calendario.compareDocumentPosition(estado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Ingresos del mes' }).compareDocumentPosition(calendario) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('«Registrar comisión» abre el gasto lleno con lo calculado, a cargo del propietario', () => {
+    abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar comisión de USD 18.00' }))
+    expect((screen.getByLabelText('Categoría') as HTMLSelectElement).value).toBe('comision')
+    expect((screen.getByLabelText('Descripción *') as HTMLInputElement).value).toBe('Comisión de administración (20%) · febrero de 2026')
+    expect((screen.getByLabelText('Monto (USD) *') as HTMLInputElement).value).toBe('18.00')
+    expect((screen.getByLabelText('A cargo de') as HTMLSelectElement).value).toBe('propietario')
+    expect((screen.getByLabelText('Fecha *') as HTMLInputElement).value).toBe('2026-02-10')
+  })
+
+  it('registrada la comisión, es un gasto más: se descuenta y ya no se propone', () => {
+    abrir(todos, todos, [...gastos, comisionRegistrada])
+    const estado = screen.getByRole('region', { name: 'Estado del propietario' })
+    expect(estado.textContent).toMatch(/− Gastos a su cargo\s*USD 40[.,]00/)
+    expect(estado.textContent).toMatch(/Comisión de administración \(20%\)\s*USD 18[.,]00/)
+    expect(estado.textContent).toMatch(/Acreditación a recibir en cuenta\s*USD 50[.,]00/)
+    expect(estado.textContent).toMatch(/está registrada como gasto/)
+    expect(within(estado).queryByRole('note')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Registrar comisión/ })).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Gastos del mes' })).getByText('Comisión de administración (20%) · febrero de 2026')).toBeTruthy()
   })
 
   it('acciones según permisos: importar es de Reservas; conceptos y gastos, de Finanzas', () => {
@@ -114,12 +144,14 @@ describe('el mes de una propiedad', () => {
     expect(screen.getByRole('button', { name: 'Importar reservas' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Configurar conceptos' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '+ Registrar gasto' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Registrar comisión/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Descargar estado (PDF)' })).toBeTruthy()
     cleanup()
     abrir(soloVer, soloVer)
     expect(screen.queryByRole('button', { name: 'Importar reservas' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Configurar conceptos' })).toBeNull()
     expect(screen.queryByRole('button', { name: '+ Registrar gasto' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Registrar comisión/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Editar el gasto/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Descargar estado (PDF)' })).toBeTruthy()
   })
@@ -149,15 +181,16 @@ describe('contenido del PDF', () => {
     expect(c.lugar).toBe('Edificio SQ · febrero de 2026')
     expect(c.propietario).toBe('Doña Marta')
     expect(c.kpis.map(k => k.etiqueta)).toEqual(['Ocupación', 'Estadías', 'Acreditación del mes', 'Acreditación a recibir en cuenta'])
-    expect(c.kpis[3].valor).toMatch(/50[.,]00/)
+    expect(c.kpis[3].valor).toMatch(/68[.,]00/)
     expect(c.ocupacion.filas[0]).toEqual(['Estadías recibidas', '1'])
     expect(c.ingresos.filas).toEqual([
       { nombre: 'Tarifa de la habitación', monto: 100, resta: false },
       { nombre: 'Descuentos aplicados', monto: 10, resta: true },
     ])
-    expect(c.estado.filas.map(l => l[0])).toEqual(['Acreditación del mes', '− Comisión de administración (20%)', '− Gastos a su cargo'])
+    // La comisión no se resta sola: sin registrarla, el estado es ingresos − gastos.
+    expect(c.estado.filas.map(l => l[0])).toEqual(['Acreditación del mes', '− Gastos a su cargo'])
     expect(c.estado.total[0]).toBe('Acreditación a recibir en cuenta')
-    expect(c.estado.total[1]).toMatch(/50[.,]00/)
+    expect(c.estado.total[1]).toMatch(/68[.,]00/)
     expect(c.reservas.encabezado).toEqual(['Entrada', 'Salida', 'Noches', 'Reserva', 'Huésp.', 'Pagado por el huésped', 'Total recibido'])
     expect(c.reservas.filas[0].slice(2, 5)).toEqual(['2', 'HM34 · Ana', '2'])
     expect(c.reservas.filas[0][5]).toMatch(/110[.,]00/)
@@ -165,6 +198,16 @@ describe('contenido del PDF', () => {
     expect(c.gastos).toHaveLength(1)
     expect(c.emitido).toBe('01/03/2026')
     expect(c.archivo).toBe('estado_apto_1d_sq_2026-02.pdf')
+  })
+  it('con la comisión registrada, va entre los gastos a su cargo y en la tabla de gastos', () => {
+    const susGastos = [...gastos, comisionRegistrada]
+    const resumen = resumenMes({ propiedad: propiedades[0], mes: '2026-02', reservas, contratos: [], gastos: susGastos, conceptos, liquidaciones })
+    const c = contenidoEstadoMensual({ propiedad: propiedades[0], resumen, reservas, liquidaciones, conceptos, gastos: susGastos, moneda: 'USD' })
+    expect(c.estado.filas).toEqual([
+      ['Acreditación del mes', 'USD 90.00'], ['− Gastos a su cargo', 'USD 40.00'], ['  incluye comisión de administración (20%)', 'USD 18.00'],
+    ])
+    expect(c.estado.total[1]).toBe('USD 50.00')
+    expect(c.gastos.map(g => g[2])).toEqual(['Limpieza', 'Comisión de administración'])
   })
   it('la ocupación lista las estadías por país, sin bandera en el PDF', () => {
     const conPais = reservas.map(r => ({ ...r, huesped_pais: 'GT' }))
@@ -187,7 +230,7 @@ describe('moneda', () => {
         permisos={todos} permisosReservas={todos} cargando={false} />,
     )
     expect(screen.getByRole('status').textContent).toMatch(/también hay montos en GTQ/)
-    expect(fila(/Apto 1D SQ/).textContent).toMatch(/USD 50[.,]00/)
+    expect(fila(/Apto 1D SQ/).textContent).toMatch(/USD 68[.,]00/)
     fireEvent.change(screen.getByLabelText('Moneda de los montos'), { target: { value: 'GTQ' } })
     expect(fila(/Apto 1D SQ/).textContent).toMatch(/GTQ -300[.,]00/)
     expect(screen.getByRole('status').textContent).toMatch(/también hay montos en USD/)

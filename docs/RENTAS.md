@@ -95,8 +95,9 @@ Lleva dentro de la aplicación la hoja de Excel que las administradoras mantiene
   almacenan: se calculan con los conceptos vigentes (`totalesDesglose`).
 - **Gastos** (`rentas_gastos`): por propiedad y fecha, a cargo del propietario o de la administradora.
 - **El mes** (`resumenMes`, puro): el dinero de una reserva va entero al mes en que **entra**; la ocupación cuenta
-  las noches que caen en el mes. `acreditado − comisión − gastos del propietario = a pagar al propietario`. La
-  comisión es `comision_pct` de la propiedad sobre los conceptos comisionables (más la renta de contratos). Una
+  las noches que caen en el mes. `acreditado − gastos del propietario = acreditación a recibir en cuenta`. La
+  comisión es `comision_pct` de la propiedad sobre los conceptos comisionables (más la renta de contratos): se
+  **calcula** y se propone, pero se resta sólo cuando se registra como gasto (ver más abajo, `20261231002600`). Una
   reserva sin desglose aporta su `monto_total`. El test `finanzas.test.ts` reproduce una hoja real (febrero 2026).
 - **Pantalla** `/rentas/finanzas`: cartera del mes (una fila por propiedad) y, por propiedad, calendario día por
   día, ocupación, ingresos por concepto, estado del propietario, gastos y PDF del estado mensual. El Panel muestra
@@ -328,6 +329,22 @@ Un contrato cancelado no cuenta. Uno finalizado sigue fijando la comisión de la
 - **Borrar**: solo un archivo que ningún contrato nombra. El cliente guarda la fila y luego retira lo que sobró.
 
 Si se cambia la propiedad en el formulario, se suelta el PDF ya subido. La suite `supabase/tests/rentas_contratos_admin/run.sh` lo ejerce como cada persona y tiene nueve mutantes.
+
+## La comisión de administración como gasto (migración `20261231002600_rentas_gastos_comision`)
+
+La comisión ya no se descuenta sola del estado del propietario: es un **gasto** más del mes, como las limpiezas, y
+el estado queda en **ingresos del mes − gastos a su cargo = Acreditación a recibir en cuenta**.
+
+- `rentas_gastos.categoria` acepta `comision` («Comisión de administración»).
+- `resumenMes` sigue **calculando** la comisión (`comision`, con el contrato de administración por tramos o el % de
+  la propiedad) y separa la ya registrada (`comisionRegistrada`: gastos `comision` a cargo del propietario en el mes) de
+  la que falta (`comisionPorRegistrar`). `pagoPropietario = acreditado − gastosPropietario`.
+- **Pantalla:** arriba quedan Ocupación e Ingresos del mes (la gráfica de ingresos toma el ancho que dejaba el estado).
+  Abajo, junto a **Gastos del mes**, va el **Estado del propietario**: ingresos, gastos a su cargo por categoría y lo
+  que se recibe en cuenta. Si falta registrar la comisión, el estado lo avisa y **Registrar comisión** abre el
+  formulario del gasto con el monto calculado.
+- El PDF y el portal del propietario muestran lo mismo: la comisión aparece entre los gastos cuando se registra.
+- La nota de cobro (abajo) sigue proponiendo la comisión calculada: es el documento con que se cobra.
 
 ## Comisiones y servicios: nota de cobro al propietario (migración `20261231002200_rentas_notas_cobro`)
 

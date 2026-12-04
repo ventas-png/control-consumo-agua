@@ -185,6 +185,26 @@ H2=$(huella rent)
 SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_horario.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
 echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
 
+echo "── 3g · la comisión de administración como categoría de gasto (20261231002600), DOS veces ──"
+COMISION="$MIGS/20261231002600_rentas_gastos_comision.sql"
+aplicar rent "$COMISION"
+H1=$(huella rent)
+aplicar rent "$COMISION"
+H2=$(huella rent)
+[ "$H1" = "$H2" ] || { echo "❌ re-aplicar la migración de la comisión cambió el catálogo"; exit 1; }
+SALIDA=$(psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_comision.sql" 2>&1) || { echo "$SALIDA" | grep -E "ERROR|FALLO" | head -5; exit 1; }
+echo "$SALIDA" | sed -n 's/.*NOTICE:  OK/  OK/p'
+MUTK=$(mktemp)
+sed "s/'impuestos', 'comision', 'otro'/'impuestos', 'otro'/" "$COMISION" > "$MUTK"
+grep -q "'impuestos', 'comision'" "$MUTK" && { echo "❌ el mutante de la comisión no encontró su línea"; exit 1; }
+aplicar rent "$MUTK"
+if psql -q -v ON_ERROR_STOP=1 -d rent -f "$AQUI/assert_comision.sql" >/dev/null 2>&1; then
+  echo "❌ sin la categoría 'comision' en el CHECK la suite sigue pasando"; exit 1
+fi
+echo "  OK    sin [categoría comision] la suite falla"
+aplicar rent "$COMISION"
+rm -f "$MUTK"
+
 echo "── 4/4 · mutantes: sin cada compuerta, la suite debe fallar ────────────"
 mutante() {   # $1 = base · $2 = etiqueta · $3 = patrón que se quita · $4 = reemplazo
   grep -qF -- "$3" "$NUESTRA" || { echo "❌ el mutante «$2» no encuentra su línea en la migración: $3"; exit 1; }

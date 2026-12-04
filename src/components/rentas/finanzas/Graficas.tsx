@@ -63,7 +63,8 @@ export function IngresosMes({ r, moneda }: { r: ResumenMes; moneda: string }) {
   if (r.reclamosCobrados > 0) filas.push({ id: 'reclamos', nombre: 'Reclamos cobrados', total: r.reclamosCobrados, resta: false })
   const max = Math.max(1, r.acreditado, ...filas.map(f => f.total))
   const ancho = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`
-  const rejilla = { display: 'grid', gridTemplateColumns: 'minmax(90px, 38%) minmax(0, 1fr) auto', gap: '0.6rem', alignItems: 'center' } as const
+  // El rótulo se lee entero: si no cabe en una línea pasa a la siguiente (antes se cortaba con «…»).
+  const rejilla = { display: 'grid', gridTemplateColumns: 'minmax(110px, 36%) minmax(0, 1fr) auto', gap: '0.6rem', alignItems: 'center' } as const
 
   return (
     <section style={tarjeta} aria-label="Ingresos del mes">
@@ -71,7 +72,7 @@ export function IngresosMes({ r, moneda }: { r: ResumenMes; moneda: string }) {
       <div style={{ display: 'grid', gap: '0.45rem', fontSize: '13px' }}>
         {filas.map(f => (
           <div key={f.id} style={rejilla} title={`${f.nombre}: ${f.resta ? '−' : ''}${formatCurrency(f.total, moneda)}`}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.resta ? '− ' : ''}{f.nombre}</span>
+            <span style={{ lineHeight: 1.3, overflowWrap: 'anywhere' }}>{f.resta ? '− ' : ''}{f.nombre}</span>
             <div style={{ height: '12px' }}>
               <div style={{
                 width: ancho(f.total), height: '100%', borderRadius: '0 4px 4px 0', boxSizing: 'border-box',

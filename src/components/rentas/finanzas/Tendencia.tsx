@@ -74,7 +74,7 @@ export function Tendencia({ puntos, moneda, onVerMes }: Props) {
         <StatTile label="Ingreso por noche ocupada" value={r.ingresoPorNoche === null ? '—' : $(r.ingresoPorNoche)} icon="🌙" hint="Acreditado ÷ noches ocupadas" />
         <StatTile label="Mejor mes" value={r.mejorMes ? mesCorto(r.mejorMes.mes) : '—'} icon="🏆"
           hint={r.mejorMes ? `${$(r.mejorMes.acreditado)} · ${r.mejorMes.ocupacionPct}% de ocupación` : 'Sin ingresos en el periodo'} />
-        <StatTile label="Acreditación a recibir en cuenta" value={$(r.pagoPropietario)} icon="🤝" hint={`Tras comisión y ${$(r.gastos)} en gastos`} />
+        <StatTile label="Acreditación a recibir en cuenta" value={$(r.pagoPropietario)} icon="🤝" hint="Acreditado − gastos a su cargo (comisión incluida, si se registró)" />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>

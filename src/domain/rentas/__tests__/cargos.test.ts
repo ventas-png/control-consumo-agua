@@ -111,7 +111,8 @@ describe('lo cobrado entra al estado mensual del propietario', () => {
     // Comisión 20 % sólo sobre el adicional: 5.
     expect(dic.baseComision).toBe(25)
     expect(dic.comision).toBe(5)
-    expect(dic.pagoPropietario).toBe(80)
+    expect(dic.comisionPorRegistrar).toBe(5)
+    expect(dic.pagoPropietario).toBe(85)
     expect(dic.otrasMonedas).toEqual(['GTQ'])
   })
 
