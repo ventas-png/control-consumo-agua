@@ -16,6 +16,7 @@ import { RENTAS_TABS, rentasTabToPath, type RentasTab } from './rentasTabs'
 import PanelRentasTab from './tabs/PanelRentasTab'
 import PropiedadesTab from './tabs/PropiedadesTab'
 import ReservasTab from './tabs/ReservasTab'
+import CalendarioTab from './tabs/CalendarioTab'
 import ContratosTab from './tabs/ContratosTab'
 import InventarioTab from './tabs/InventarioTab'
 import FinanzasTab from './tabs/FinanzasTab'
@@ -125,6 +126,12 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
           <ReservasTab
             propiedades={propiedades} reservas={reservas} proyectos={proyectos} conceptos={conceptos} liquidaciones={liquidaciones}
             companyId={companyId ?? ''} hoy={hoy} permisos={permisos.reservas}
+          />
+        )}
+        {tab === 'calendario' && (
+          <CalendarioTab
+            propiedades={propiedades} reservas={reservas} proyectos={proyectos} liquidaciones={liquidaciones}
+            hoy={hoy} cargando={propiedadesQ.isLoading}
           />
         )}
         {tab === 'contratos' && (

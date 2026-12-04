@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type {
   ConceptoRenta, EstadoReservaRenta, ImportesRenta, LiquidacionRenta, PlataformaRenta, PoliticaCancelacionRenta, PropiedadRenta, Proyecto, ReservaUnificada,
 } from '../../../types'
@@ -125,8 +125,13 @@ function etiquetaMesLargo(mes: string): string {
 
 export default function ReservasTab({ propiedades, reservas, proyectos, conceptos, liquidaciones, companyId, hoy, permisos }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
-  const [propiedadFiltro, setPropiedadFiltro] = useState('')
-  const [mesFiltro, setMesFiltro] = useState('')
+  // `?propiedad=<id>&mes=AAAA-MM` (lo usa «Ver en Reservas» del Calendario) llega ya filtrado.
+  const [params] = useSearchParams()
+  const [propiedadFiltro, setPropiedadFiltro] = useState(() => params.get('propiedad') ?? '')
+  const [mesFiltro, setMesFiltro] = useState(() => {
+    const mes = params.get('mes') ?? ''
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : ''
+  })
   // Reservas con el desglose desplegado debajo de su fila (sólo lectura).
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set())
   const alternar = (clave: string) => setAbiertas(prev => {
