@@ -90,14 +90,14 @@ Regla de producto (escrita desde `20260825000000`, aplicada desde esta migració
 | `portal_accesos_de_unidad(unidad)` | propietario | Suma la columna `accesos` y, desde `20261231002300`, `suspendido_por_renta`. Lista también a la familia en pausa. |
 | `portal_mis_accesos_en_pausa()` | residente | Las unidades donde su acceso familiar está en pausa por la renta (`unidad_id`, `unidad`, `proyecto`). |
 | `portal_mis_unidades()` | residente | Suma `accesos` (su selección) y `servicio_str` (hay estado STR que **él** puede ver). |
-| `portal_str_estado_mes(unidad, 'AAAA-MM')` | propietario, o familiar con `str` | Datos crudos del mes; el cálculo lo hace el front con `resumenMes`. |
+| `portal_str_estado_mes(unidad, 'AAAA-MM')` | propietario, o familiar con `str` | Datos crudos del mes; el cálculo lo hace el front con `resumenMes`. Desde `20261231002600`, también `cargos`: los adicionales y reclamos cobrados en el mes. |
 
 ## Cuándo hay STR en una unidad (`portal_unidad_tiene_str`)
 
 - Su solicitud de renta está aprobada como **STR** o **Arrendamiento + STR**, o
 - la administradora la lleva en Manejo de Rentas como propiedad de **corto plazo** enlazada a la unidad, con Rentas contratado y encendido en el proyecto.
 
-Con la propiedad en Rentas, el estado trae el desglose, la comisión (contrato de administración por tramos o `comision_pct`) y los gastos **a cargo del propietario**. Sin ella, trae la ocupación y el monto total de cada reserva, y la pantalla lo avisa.
+Con la propiedad en Rentas, el estado trae el desglose, la comisión (contrato de administración por tramos o `comision_pct`), los gastos **a cargo del propietario** y los adicionales y reclamos **cobrados** en el mes (con lo reconocido y su justificación). Sin ella, trae la ocupación y el monto total de cada reserva, y la pantalla lo avisa.
 
 ## Lo que el estado STR **no** entrega
 

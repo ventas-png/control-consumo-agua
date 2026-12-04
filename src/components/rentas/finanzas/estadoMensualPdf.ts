@@ -27,7 +27,7 @@ export interface DatosEstadoMensual {
   /** Gastos de la propiedad en el mes. */
   gastos: GastoRenta[]
   /** Adicionales y reclamos COBRADOS en el mes (ya sumados en el resumen), con su reserva si se conoce. */
-  cargos?: { cargo: CargoReservaRenta; reserva: ReservaUnificada | null }[]
+  cargos?: { cargo: CargoReservaRenta; reserva: Pick<ReservaUnificada, 'huesped_nombre' | 'codigo_confirmacion' | 'fecha_entrada' | 'fecha_salida'> | null }[]
   moneda: string
   /** Fecha de emisión (AAAA-MM-DD); por omisión, hoy. */
   emitido?: string
