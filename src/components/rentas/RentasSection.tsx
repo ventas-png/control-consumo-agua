@@ -158,7 +158,7 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
           <InventarioTab
             propiedades={propiedades} proyectos={proyectos} inventario={inventario}
             companyId={companyId ?? ''} moneda={moneda} hoy={hoy} permisos={permisos.inventario}
-            revisiones={revisionesInventario} puedeProgramar={permisos.propiedades.editar}
+            revisiones={revisionesInventario} puedeProgramar={permisos.propiedades.editar} usuarioId={currentUser?.user_id}
           />
         )}
       </div>

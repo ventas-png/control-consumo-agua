@@ -284,7 +284,29 @@ una propiedad elegida:
 `rentas_propiedades.inventario_revision_dias` (NULL = sin programar). Se elige junto al botón de revisar —cada mes, 2, 3
 o 6 meses, o cada año— y requiere `rentas.propiedades.edit`. La pestaña muestra «Próxima revisión», «Toca revisar en N
 días» (desde 7 días antes) o «Revisión vencida hace N días», y con «Todas las propiedades» lista a cuáles les toca. Es
-un aviso en pantalla: **no envía correos ni notificaciones**.
+un aviso en pantalla; quien quiera recibirlo además por correo lo activa (ver «Aviso por correo», abajo).
+
+### Aviso por correo (migración `20261231002700_rentas_inventario_avisos_correo`)
+
+En el mismo panel, quien puede revisar tiene la casilla **Avisarme por correo cuando toque revisar**. Es de la persona,
+no de la propiedad: nace apagada y cada quien la activa para sí.
+
+- **A quién le llega**: a quien la activó y hoy puede revisar (`rentas.inventario.view` + `.edit`, cuenta activa, empresa
+  activa y con Rentas), y sólo por las propiedades que alcanza. Si pierde el permiso deja de recibirlos sin desactivar nada.
+- **Por cuáles**: propiedades con periodicidad, con artículos y no inactivas cuya revisión ya toca (última + periodicidad
+  ≤ hoy, en la zona de la empresa) o que nunca se han revisado.
+- **Cuándo**: `pg_cron` corre `enqueue_avisos_revision_inventario()` a diario (13:20 UTC, 07:20 en Guatemala). Un correo
+  por persona con lo nuevo, **una vez por cada fecha en que toca**: no insiste cada día si la revisión sigue pendiente.
+- **Desde qué cuenta**: la de Gmail de la empresa; si no tiene, la de la plataforma. Sin ninguna, el aviso no se da por
+  enviado y sale cuando se conecte una.
+- Llega a la dirección con la que la persona entra al sistema. Plantilla `revision_inventario` en `send-email`.
+
+| Qué | Dónde |
+|---|---|
+| Migración | `supabase/migrations/20261231002700_rentas_inventario_avisos_correo.sql` |
+| Suite SQL (32 comprobaciones, 8 mutantes) | `supabase/tests/rentas_inventario_avisos/` |
+| Plantilla del correo | `revision_inventario` en `supabase/functions/send-email/logic.ts` |
+| Recuperación | `scripts/reversion-rentas-inventario-avisos-correo.sql` |
 
 ### Archivos
 

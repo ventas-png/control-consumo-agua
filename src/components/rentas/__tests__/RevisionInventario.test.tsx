@@ -11,6 +11,9 @@ const h = vi.hoisted(() => ({
   actualizarArticulo: vi.fn(async (_v: unknown) => undefined),
   actualizarPropiedad: vi.fn(async (_v: unknown) => undefined),
   items: vi.fn(async (_id: string) => [] as unknown[]),
+  avisoActivo: false,
+  avisoCargando: false,
+  avisoCambiar: vi.fn(async (v: boolean) => v),
   hoja: vi.fn(async (_d: unknown) => undefined),
   acta: vi.fn(async (_d: unknown) => undefined),
   notify: vi.fn(),
@@ -23,10 +26,14 @@ vi.mock('../../../domain/rentas/mutations', () => {
     useInventarioRentaMutations: () => ({ crear: m(vi.fn()), actualizar: m(h.actualizarArticulo), eliminar: m(vi.fn()) }),
     usePropiedadesRentaMutations: () => ({ crear: m(vi.fn()), actualizar: m(h.actualizarPropiedad), eliminar: m(vi.fn()) }),
     useRegistrarRevisionInventario: () => m(h.registrar),
+    useAvisoRevisionCorreoMutation: () => m(h.avisoCambiar),
     retirarFotosInventario: vi.fn(),
   }
 })
-vi.mock('../../../domain/rentas/queries', () => ({ fetchItemsRevisionInventario: h.items }))
+vi.mock('../../../domain/rentas/queries', () => ({
+  fetchItemsRevisionInventario: h.items,
+  useAvisoRevisionCorreoQuery: () => ({ data: h.avisoActivo, isLoading: h.avisoCargando }),
+}))
 vi.mock('../inventario/inventarioPdf', () => ({ descargarHojaInventario: h.hoja, descargarActaRevision: h.acta }))
 vi.mock('../../shared/Dialog', () => ({ notify: h.notify, confirm: h.confirm }))
 vi.mock('../../shared/ImageUploader', () => ({ MultiImageUploader: () => null }))
@@ -65,7 +72,9 @@ const CLAVE = claveBorrador('c1', 'p1')
 beforeEach(() => {
   cleanup()
   localStorage.clear()
-  Object.values(h).forEach(f => f.mockClear())
+  Object.values(h).forEach(f => { if (typeof f === 'function') f.mockClear() })
+  h.avisoActivo = false; h.avisoCargando = false
+  h.avisoCambiar.mockImplementation(async (v: boolean) => v)
   h.registrar.mockResolvedValue('rev-nueva')
   h.confirm.mockResolvedValue({ isConfirmed: true })
 })
@@ -316,5 +325,50 @@ describe('panel de revisiones en la pestaña', () => {
     expect(screen.queryByText('Sofá')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Marcar Cafetera como repuesto' }))
     await waitFor(() => expect(h.actualizarArticulo).toHaveBeenCalledWith({ id: 'cafetera', patch: { requiere_reemplazo: false, nota_revision: null } }))
+  })
+
+  describe('aviso por correo', () => {
+    const casilla = () => panel().getByRole('checkbox', { name: /Avisarme por correo cuando toque revisar/ }) as HTMLInputElement
+
+    it('quien puede revisar ve la casilla, apagada por defecto, con o sin propiedad elegida', () => {
+      pestana({ usuarioId: 'u1' })
+      expect(casilla().checked).toBe(false)
+      elegir('p1')
+      expect(casilla().checked).toBe(false)
+    })
+
+    it('activarla guarda la preferencia de la persona y se lo confirma', async () => {
+      pestana({ usuarioId: 'u1' })
+      fireEvent.click(casilla())
+      await waitFor(() => expect(h.avisoCambiar).toHaveBeenCalledWith(true))
+      await waitFor(() => expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ variant: 'success', title: 'Aviso por correo activado' })))
+    })
+
+    it('si ya la tenía activada aparece marcada, y desmarcarla la desactiva', async () => {
+      h.avisoActivo = true
+      pestana({ usuarioId: 'u1' })
+      expect(casilla().checked).toBe(true)
+      fireEvent.click(casilla())
+      await waitFor(() => expect(h.avisoCambiar).toHaveBeenCalledWith(false))
+      await waitFor(() => expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Aviso por correo desactivado' })))
+    })
+
+    it('si no se pudo guardar, lo dice', async () => {
+      h.avisoCambiar.mockRejectedValue(new Error('permission denied for table rentas_inventario_avisos_correo'))
+      pestana({ usuarioId: 'u1' })
+      fireEvent.click(casilla())
+      await waitFor(() => expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error', text: 'No tienes permiso para hacer este cambio.' })))
+    })
+
+    it('quien sólo puede VER el inventario no la tiene: no recibiría el correo', () => {
+      pestana({ usuarioId: 'u1', permisos: { ver: true, crear: false, editar: false, eliminar: false } })
+      expect(panel().queryByRole('checkbox', { name: /Avisarme por correo/ })).toBeNull()
+    })
+
+    it('mientras carga la preferencia no se puede tocar', () => {
+      h.avisoCargando = true
+      pestana({ usuarioId: 'u1' })
+      expect(casilla().disabled).toBe(true)
+    })
   })
 })

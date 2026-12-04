@@ -242,6 +242,25 @@ export function renderTemplate(key: string, vars: Record<string, string>): { sub
     }
   }
 
+  // Aviso de que ya toca revisar el inventario de una o varias propiedades en
+  // renta (cron enqueue_avisos_revision_inventario, 20261231002700). `lista` es
+  // texto, una propiedad por línea: llega ya escapada y se respeta el salto.
+  if (key === 'revision_inventario') {
+    const una = vars.cuantas === '1'
+    return {
+      subject: `${una ? 'Toca revisar el inventario de una propiedad' : `Toca revisar el inventario de ${vars.cuantas ?? 'varias'} propiedades`} | ${empresa}`,
+      html: baseLayout(`
+        <h2 style="margin:0 0 4px;color:#0f172a;font-size:20px;">Revisión de inventario</h2>
+        <p style="margin:0 0 20px;color:#64748b;font-size:14px;">Hola${vars.to_name ? ` <strong>${vars.to_name}</strong>` : ''}, ${una ? 'esta propiedad ya tiene' : 'estas propiedades ya tienen'} pendiente su revisión de inventario:</p>
+        <div style="background:#f8fafc;border-radius:12px;border-left:4px solid #d97706;padding:16px 20px;margin-bottom:20px;">
+          <p style="margin:0;font-size:14px;color:#0f172a;line-height:1.9;white-space:pre-line;">${vars.lista ?? ''}</p>
+        </div>
+        <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Para hacerla, entra a <strong>Rentas › Inventario</strong>, elige la propiedad y toca <strong>Revisar inventario</strong>.</p>
+        <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Recibes este correo porque activaste el aviso por correo en Rentas › Inventario. Puedes desactivarlo ahí mismo.</p>
+      `, empresa, logo),
+    }
+  }
+
   return null
 }
 

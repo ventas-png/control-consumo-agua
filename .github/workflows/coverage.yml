@@ -1337,6 +1337,18 @@ jobs:
           PGPORT_TEST: 55612
         run: supabase/tests/rentas_inventario_revisiones/run.sh
 
+      # 20261231002700: el aviso de «toca revisar el inventario» también por correo.
+      # Lo activa cada persona para sí misma (nadie se lo activa a otra) y le llega
+      # sólo por las propiedades que HOY puede revisar: mismo permiso y mismo alcance
+      # por proyecto que registrar una revisión. Un correo por persona con lo nuevo,
+      # una vez por fecha; sin cuenta de correo no se da por avisado. CONTROL
+      # NEGATIVO: ocho mutantes.
+      - name: Rentas · aviso de revisión por correo
+        env:
+          PGBIN: ${{ steps.pg.outputs.bin }}
+          PGPORT_TEST: 55613
+        run: supabase/tests/rentas_inventario_avisos/run.sh
+
       # 20261031000200: carga masiva de ACTIVIDADES del catálogo (plantillas_tarea_cargo)
       # desde una plantilla propia, con insumos, herramientas y equipo por NOMBRE
       # (columnas por tipo, «;», cantidad «x n», «!» obligatoria), y recursos EN BLOQUE
