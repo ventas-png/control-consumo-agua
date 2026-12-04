@@ -25,7 +25,7 @@ import type { CompanyInfo, ProjectInfo, ClienteContacto } from './customer/ctx'
 import { DashboardTab } from './customer/DashboardTab'
 import { ServiciosTab } from './customer/ServiciosTab'
 import { PerfilTab } from './customer/PerfilTab'
-import { EliminarCuenta } from '../perfil/EliminarCuenta'
+import { SinServicios } from './customer/SinServicios'
 import { CustomerPaymentsTab } from './CustomerPaymentsTab'
 import { CustomerComunicacion } from './CustomerComunicacion'
 import { BrandLogo } from '../shared/BrandLogo'
@@ -404,54 +404,10 @@ export function CustomerPortal({ currentUser, onLogout }: Props) {
   // ── Dashboard render ─────────────────────────────────────
 
   // ── No services screen ───────────────────────────────────
+  // También cae aquí el ex-inquilino o ex-familiar de un condominio (sin unidades,
+  // la sesión lo manda a Agua por respaldo): ver SinServicios.
   if (!loading && !hasServices) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        background: 'linear-gradient(135deg, var(--at-primary) 0%, var(--at-accent-2) 50%, var(--at-accent-2) 100%)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '24px',
-      }}>
-        <div style={{
-          background: 'var(--at-surface)', borderRadius: '24px', padding: '48px 40px',
-          maxWidth: '480px', width: '100%', textAlign: 'center',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.16)',
-        }}>
-          <div style={{ fontSize: '56px', marginBottom: '20px' }}>💧</div>
-          <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--at-ink)' }}>
-            Sin servicios asociados
-          </h2>
-          <p style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--at-ink-2)', lineHeight: 1.6 }}>
-            Por el momento no cuenta con contadores ni unidades activas vinculadas a su cuenta.
-          </p>
-          <p style={{ margin: '0 0 32px', fontSize: '13.5px', color: 'var(--at-ink-3)' }}>
-            Si cree que esto es un error, comuníquese con su empresa de servicios de agua.
-          </p>
-          <div style={{
-            background: 'var(--at-chip)', borderRadius: '12px', padding: '16px',
-            fontSize: '13px', color: 'var(--at-ink-3)', marginBottom: '28px',
-          }}>
-            <strong style={{ color: 'var(--at-ink-2)' }}>Sesión activa:</strong> {currentUser.name}
-            <br />{currentUser.email}
-          </div>
-          <button
-            onClick={onLogout}
-            style={{
-              padding: '12px 32px', background: 'linear-gradient(135deg, var(--at-cta), var(--at-cta-2))',
-              color: 'white', border: 'none', borderRadius: '12px',
-              fontSize: '14px', fontWeight: 600, cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(27, 59, 54,0.35)',
-            }}
-          >
-            Cerrar sesión
-          </button>
-          {/* App Store 5.1.1 v / Google Play «Account deletion»: también sin servicios se puede borrar la cuenta. */}
-          <div style={{ marginTop: '18px' }}>
-            <EliminarCuenta currentUser={currentUser} variant="enlace" />
-          </div>
-        </div>
-      </div>
-    )
+    return <SinServicios currentUser={currentUser} companies={companies} onLogout={onLogout} />
   }
 
   const ctx: PortalCtx = {
