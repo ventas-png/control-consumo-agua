@@ -1,6 +1,6 @@
 // lib/portalStr.ts — El estado mensual STR que ve el propietario en su portal.
 // Módulo puro: toma lo que devuelve portal_str_estado_mes (20261231001900; los
-// cargos cobrados, desde 20261231002600) y lo
+// cargos cobrados, desde 20261231002601) y lo
 // pasa por el MISMO cálculo que Manejo de Rentas › Finanzas (resumenMes) y por
 // el mismo contenido del PDF (contenidoEstadoMensual), así el propietario ve lo
 // que la administradora le envía.
@@ -72,7 +72,7 @@ export interface EstadoStrPayload {
   conceptos: ConceptoPortal[]
   gastos: GastoPortal[]
   contratos: ContratoPortal[]
-  /** Adicionales y reclamos COBRADOS en el mes (20261231002600); [] si la RPC aún no los trae. */
+  /** Adicionales y reclamos COBRADOS en el mes (20261231002601); [] si la RPC aún no los trae. */
   cargos: CargoPortal[]
   /** Mes de la primera reserva de la unidad (AAAA-MM); null sin reservas. */
   primer_mes: string | null

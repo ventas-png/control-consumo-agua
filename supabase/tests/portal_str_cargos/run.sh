@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
-# Verificación EJECUTABLE de 20261231002600_portal_str_estado_cargos.
+# Verificación EJECUTABLE de 20261231002601_portal_str_estado_cargos.
 #
 # QUÉ HACE
 #   1 · base      la de portal_accesos_str (padrón, RBAC, STR, Rentas, portal y sus
@@ -24,7 +24,7 @@ EVID="$RAIZ/supabase/tests/housekeeping_evidencias"
 RESP="$RAIZ/supabase/tests/housekeeping_responsable"
 STRI="$RAIZ/supabase/tests/str_importacion"
 MIGS="$RAIZ/supabase/migrations"
-NUESTRA="$MIGS/20261231002600_portal_str_estado_cargos.sql"
+NUESTRA="$MIGS/20261231002601_portal_str_estado_cargos.sql"
 PREVIAS=(
   20260822000000_portal_inquilino_selfservice.sql
   20260825000000_portal_familiares_selfservice.sql

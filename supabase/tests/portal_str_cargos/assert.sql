@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Invariantes de 20261231002600_portal_str_estado_cargos, como cada persona.
+-- Invariantes de 20261231002601_portal_str_estado_cargos, como cada persona.
 --   G · los cargos del estado mensual: sólo los cobrados en el mes y de la unidad,
 --       con lo reconocido y su reserva, sin datos internos
 --   H · las compuertas de 20261231001900 siguen en pie
