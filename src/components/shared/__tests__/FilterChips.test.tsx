@@ -57,6 +57,19 @@ describe('FilterChips — single-select (default)', () => {
     expect(container.querySelectorAll('[role="radio"]')).toHaveLength(4)
     expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Filtrar por estado')
   })
+  // En dark --at-ink y los estados son claros: con '#fff' fijo el chip activo
+  // quedaba blanco sobre claro. --at-on-status contrasta en ambos temas.
+  it('el chip activo usa --at-on-status como color de texto', () => {
+    const { rerender } = render(<FilterChips options={options} value="todos" onChange={() => {}} />)
+    const todos = screen.getByRole('radio', { checked: true })
+    expect(todos.style.background).toBe('var(--at-ink)')
+    expect(todos.style.color).toBe('var(--at-on-status)')
+
+    rerender(<FilterChips options={options} value="activo" onChange={() => {}} />)
+    const activo = screen.getByRole('radio', { checked: true })
+    expect(activo.style.background).toBe('var(--at-success)')
+    expect(activo.style.color).toBe('var(--at-on-status)')
+  })
 })
 
 describe('FilterChips — multi-select', () => {

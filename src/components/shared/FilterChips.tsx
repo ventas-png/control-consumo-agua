@@ -94,7 +94,9 @@ export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
               fontWeight: active ? 700 : 500,
               cursor: 'pointer',
               background: active ? baseColor : baseBg,
-              color: active ? '#fff' : baseColor,
+              // --at-on-status y no '#fff': en dark --at-ink y los estados son
+              // claros y el blanco no se leía. Es blanco en claro, oscuro en dark.
+              color: active ? 'var(--at-on-status)' : baseColor,
               transition: 'background var(--at-motion-fast), color var(--at-motion-fast)',
               display: 'inline-flex',
               alignItems: 'center',
