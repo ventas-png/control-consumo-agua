@@ -67,8 +67,28 @@ describe('FilterChips — single-select (default)', () => {
 
     rerender(<FilterChips options={options} value="activo" onChange={() => {}} />)
     const activo = screen.getByRole('radio', { checked: true })
-    expect(activo.style.background).toBe('var(--at-success)')
+    expect(activo.style.background).toBe('var(--at-success-strong)')
     expect(activo.style.color).toBe('var(--at-on-status)')
+  })
+
+  // Texto de 11px: los tokens de estado base sólo dan 3:1 con blanco en claro
+  // (verde y ámbar ~3.2:1). Se pintan con -strong, activos e inactivos; el
+  // resto de colores no se toca.
+  it('pinta los colores de estado con su variante -strong', () => {
+    const opts: FilterChipOption<'ok' | 'pend' | 'mal' | 'info' | 'marca'>[] = [
+      { value: 'ok', label: 'Ok', color: 'var(--at-success)' },
+      { value: 'pend', label: 'Pend', color: 'var(--at-warning)' },
+      { value: 'mal', label: 'Mal', color: 'var(--at-danger)' },
+      { value: 'info', label: 'Info', color: 'var(--at-info)' },
+      { value: 'marca', label: 'Marca', color: 'var(--at-primary)' },
+    ]
+    render(<FilterChips options={opts} value="pend" onChange={() => {}} />)
+    const chip = (name: string) => screen.getByRole('radio', { name })
+    expect(chip('Pend').style.background).toBe('var(--at-warning-strong)')
+    expect(chip('Ok').style.color).toBe('var(--at-success-strong)')
+    expect(chip('Mal').style.color).toBe('var(--at-danger-strong)')
+    expect(chip('Info').style.color).toBe('var(--at-info-strong)')
+    expect(chip('Marca').style.color).toBe('var(--at-primary)')
   })
 })
 
