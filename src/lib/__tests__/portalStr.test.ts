@@ -156,7 +156,7 @@ describe('monedas y meses', () => {
   })
 })
 
-describe('los adicionales y reclamos cobrados (20261231002600)', () => {
+describe('los adicionales y reclamos cobrados (20261231002601)', () => {
   const cargo = (id: string, extra: Record<string, unknown>) => ({
     id, propiedad_id: 'p1', reserva_id: null, reserva_str_id: 'r21', tipo: 'adicional', categoria: 'limpieza',
     descripcion: `Cargo ${id}`, fecha: '2026-11-21', monto: '40', moneda: 'USD', estado: 'cobrado',
@@ -186,7 +186,10 @@ describe('los adicionales y reclamos cobrados (20261231002600)', () => {
     expect(c.resumen.reclamosCobrados).toBe(60)
     expect(c.resumen.acreditado).toBe(900 + 40 + 60)
     expect(c.resumen.comision).toBe(135 + 6)          // 15 % de los 40 del adicional
-    expect(c.resumen.pagoPropietario).toBe(715 + 40 + 60 - 6)
+    // La comisión no se descuenta sola (20261231002600_rentas_gastos_comision): queda por
+    // registrar como gasto; lo que recibe el propietario es lo acreditado menos sus gastos.
+    expect(c.resumen.comisionPorRegistrar).toBe(135 + 6)
+    expect(c.resumen.pagoPropietario).toBe(850 + 40 + 60)
     expect(c.cargosDelMes.map(x => x.cargo.id)).toEqual(['a1', 'c1'])
   })
 

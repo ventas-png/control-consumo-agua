@@ -1269,7 +1269,7 @@ jobs:
           PGPORT_TEST: 55803
         run: supabase/tests/rentas_cargos_reserva/run.sh
 
-      # 20261231002600: el estado mensual STR del portal (portal_str_estado_mes)
+      # 20261231002601: el estado mensual STR del portal (portal_str_estado_mes)
       # trae los adicionales y reclamos COBRADOS en el mes, de la propiedad de la
       # unidad, con lo reconocido y su reserva; sin referencia ni notas internas.
       # Las compuertas de 20261231001900 siguen en pie.
