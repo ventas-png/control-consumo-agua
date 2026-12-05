@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useSession } from '../shared/SessionContext'
 import { usePermissionsContext } from '../shared/PermissionsContext'
 import { TabStrip } from '../shared/TabStrip'
@@ -16,6 +16,7 @@ import { RENTAS_TABS, rentasTabToPath, type RentasTab } from './rentasTabs'
 import PanelRentasTab from './tabs/PanelRentasTab'
 import PropiedadesTab from './tabs/PropiedadesTab'
 import ReservasTab from './tabs/ReservasTab'
+import CalendarioTab from './tabs/CalendarioTab'
 import ContratosTab from './tabs/ContratosTab'
 import InventarioTab from './tabs/InventarioTab'
 import FinanzasTab from './tabs/FinanzasTab'
@@ -34,6 +35,8 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
   const companyId = currentUser?.company_id ?? undefined
   const perms = usePermissionsContext()
   const navigate = useNavigate()
+  // `/rentas/contratos?propiedad=<id>` («Ver en Contratos» del Calendario) llega filtrado.
+  const [params] = useSearchParams()
 
   const permisos = useMemo(() => {
     const de = (modulo: string): PermisosModulo => ({
@@ -127,10 +130,16 @@ export default function RentasSection({ tab }: { tab: RentasTab }) {
             companyId={companyId ?? ''} hoy={hoy} permisos={permisos.reservas}
           />
         )}
+        {tab === 'calendario' && (
+          <CalendarioTab
+            propiedades={propiedades} reservas={reservas} proyectos={proyectos} liquidaciones={liquidaciones}
+            contratos={contratos} verContratos={permisos.contratos.ver} hoy={hoy} cargando={propiedadesQ.isLoading}
+          />
+        )}
         {tab === 'contratos' && (
           <ContratosTab
             propiedades={propiedades} proyectos={proyectos} contratos={contratos} unidades={unidades}
-            companyId={companyId ?? ''} hoy={hoy} permisos={permisos.contratos}
+            companyId={companyId ?? ''} hoy={hoy} permisos={permisos.contratos} propiedadInicial={params.get('propiedad') ?? undefined}
           />
         )}
         {tab === 'finanzas' && (

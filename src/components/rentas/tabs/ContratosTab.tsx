@@ -33,6 +33,8 @@ interface Props {
   companyId: string
   hoy: string
   permisos: PermisosModulo
+  /** Llega filtrado a esta propiedad, con todos los estados (lo usa el Calendario). */
+  propiedadInicial?: string
 }
 
 interface Form {
@@ -81,9 +83,10 @@ function resumenTramos(c: ContratoRenta): string {
 type Filtro = 'todos' | EstadoContratoRenta
 type FiltroTipo = 'todos' | TipoContratoRenta
 
-export default function ContratosTab({ propiedades, proyectos = [], contratos, unidades = [], companyId, hoy, permisos }: Props) {
-  const [filtro, setFiltro] = useState<Filtro>('vigente')
+export default function ContratosTab({ propiedades, proyectos = [], contratos, unidades = [], companyId, hoy, permisos, propiedadInicial }: Props) {
+  const [filtro, setFiltro] = useState<Filtro>(propiedadInicial ? 'todos' : 'vigente')
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos')
+  const [propiedadFiltro, setPropiedadFiltro] = useState(propiedadInicial ?? '')
   const [editando, setEditando] = useState<ContratoRenta | 'nuevo' | null>(null)
   const [form, setForm] = useState<Form>(formDe(undefined, hoy))
   const { crear, actualizar, eliminar } = useContratosRentaMutations(companyId)
@@ -130,7 +133,14 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, u
   const rentables = useMemo(() => propiedades.filter(p => p.tipo_renta !== 'corto_plazo'), [propiedades])
   const elegibles = form.tipo === 'administracion' ? propiedades : rentables
   const conVigente = useMemo(() => new Set(contratos.filter(c => c.estado === 'vigente').map(c => `${tipoDe(c)}:${c.propiedad_id}`)), [contratos])
-  const delTipo = useMemo(() => contratos.filter(c => filtroTipo === 'todos' || tipoDe(c) === filtroTipo), [contratos, filtroTipo])
+  // Tipo y propiedad acotan primero; los conteos de los chips de estado salen de ahí.
+  const delTipo = useMemo(() => contratos.filter(c =>
+    (filtroTipo === 'todos' || tipoDe(c) === filtroTipo) && (propiedadFiltro === '' || c.propiedad_id === propiedadFiltro)),
+  [contratos, filtroTipo, propiedadFiltro])
+  const conContratos = useMemo(() => {
+    const ids = new Set(contratos.map(c => c.propiedad_id))
+    return propiedades.filter(p => ids.has(p.id) || p.id === propiedadFiltro)
+  }, [contratos, propiedades, propiedadFiltro])
   const visibles = useMemo(() => delTipo.filter(c => filtro === 'todos' || c.estado === filtro), [delTipo, filtro])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(prev => ({ ...prev, [k]: v }))
@@ -296,6 +306,13 @@ export default function ContratosTab({ propiedades, proyectos = [], contratos, u
           <option value="arrendamiento">Arrendamiento</option>
           <option value="administracion">Administración (comisión)</option>
         </select>
+        {(conContratos.length > 1 || propiedadFiltro !== '') && (
+          <select value={propiedadFiltro} onChange={e => setPropiedadFiltro(e.target.value)} aria-label="Filtrar por propiedad"
+            style={{ ...campo, maxWidth: '260px' }}>
+            <option value="">Todas las propiedades</option>
+            <OpcionesPropiedad propiedades={conContratos} proyectos={proyectos} />
+          </select>
+        )}
       </div>
 
       {propiedades.length === 0 ? (

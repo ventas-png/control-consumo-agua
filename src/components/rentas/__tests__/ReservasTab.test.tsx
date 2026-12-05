@@ -77,9 +77,9 @@ const conceptos = [
 ]
 let liquidaciones = new Map<string, LiquidacionRenta>()
 
-function montar(permisos = todos, lista = reservas) {
+function montar(permisos = todos, lista = reservas, url = '/rentas/reservas') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <ReservasTab propiedades={propiedades} reservas={lista} proyectos={proyectos} conceptos={conceptos} liquidaciones={liquidaciones}
         companyId="c1" hoy="2026-11-16" permisos={permisos} />
     </MemoryRouter>,
@@ -145,6 +145,27 @@ describe('filtro por mes', () => {
     fireEvent.change(selectorMes(), { target: { value: '' } })
     expect(screen.getByText('Ana Pérez')).toBeTruthy()
     expect(screen.getByText('Eva Ruiz')).toBeTruthy()
+  })
+})
+
+describe('filtros desde la URL («Ver en Reservas» del Calendario)', () => {
+  it('?propiedad=&mes= llega con la propiedad y el mes elegidos', () => {
+    const lista = [
+      r('r1', 'rentas', 'ind', 'Ana Pérez', '2026-12-10', '2026-12-13'),
+      r('r2', 'rentas', 'ind', 'Luis Mora', '2027-01-05', '2027-01-08'),
+      r('s1', 'condominio', 'enl', 'Paola González', '2026-12-20', '2026-12-27'),
+    ]
+    montar(todos, lista, '/rentas/reservas?propiedad=ind&mes=2026-12')
+    expect((screen.getByRole('combobox', { name: 'Filtrar por propiedad' }) as HTMLSelectElement).value).toBe('ind')
+    expect((screen.getByRole('combobox', { name: 'Filtrar por mes' }) as HTMLSelectElement).value).toBe('2026-12')
+    expect(screen.getByText('Ana Pérez')).toBeTruthy()
+    expect(screen.queryByText('Luis Mora')).toBeNull()
+    expect(screen.queryByText('Paola González')).toBeNull()
+  })
+
+  it('un mes mal formado se ignora', () => {
+    montar(todos, reservas, '/rentas/reservas?mes=2026-13')
+    expect((screen.getByRole('combobox', { name: 'Filtrar por mes' }) as HTMLSelectElement).value).toBe('')
   })
 })
 

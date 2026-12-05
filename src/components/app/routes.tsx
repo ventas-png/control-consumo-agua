@@ -367,6 +367,7 @@ export const APP_ROUTES: AppRouteDef[] = [
   { path: '/rentas', sectionName: 'rentas', module: 'rentas_panel', render: () => <RentasSection tab="panel" /> },
   { path: '/rentas/propiedades', sectionName: 'rentas', module: 'rentas_propiedades', render: () => <RentasSection tab="propiedades" /> },
   { path: '/rentas/reservas', sectionName: 'rentas', module: 'rentas_reservas', render: () => <RentasSection tab="reservas" /> },
+  { path: '/rentas/calendario', sectionName: 'rentas', module: 'rentas_reservas', render: () => <RentasSection tab="calendario" /> },
   { path: '/rentas/contratos', sectionName: 'rentas', module: 'rentas_contratos', render: () => <RentasSection tab="contratos" /> },
   { path: '/rentas/inventario', sectionName: 'rentas', module: 'rentas_inventario', render: () => <RentasSection tab="inventario" /> },
   { path: '/rentas/finanzas', sectionName: 'rentas', module: 'rentas_finanzas', render: () => <RentasSection tab="finanzas" /> },

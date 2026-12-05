@@ -88,6 +88,27 @@ describe('lista', () => {
   })
 })
 
+describe('filtro por propiedad («Ver en Contratos» del Calendario)', () => {
+  const finalizado = contrato({ id: 'k0', inquilino_nombre: 'Inquilino Anterior', estado: 'finalizado', fecha_inicio: '2025-01-01', fecha_fin: '2025-12-31' })
+
+  it('llega con la propiedad elegida y con todos los estados a la vista', () => {
+    render(<ContratosTab propiedades={propiedades} contratos={[contrato(), finalizado, administracion]} companyId="c1" hoy="2026-12-02"
+      permisos={todos} propiedadInicial="lp" />)
+    expect((screen.getByRole('combobox', { name: 'Filtrar por propiedad' }) as HTMLSelectElement).value).toBe('lp')
+    expect(screen.getByText('Dilma Arevalo')).toBeTruthy()
+    expect(screen.getByText('Inquilino Anterior')).toBeTruthy()
+    expect(screen.queryByText('Carlos Dueño')).toBeNull()
+  })
+
+  it('sin propiedad inicial muestra las vigentes de todas', () => {
+    render(<ContratosTab propiedades={propiedades} contratos={[contrato(), finalizado, administracion]} companyId="c1" hoy="2026-12-02" permisos={todos} />)
+    expect((screen.getByRole('combobox', { name: 'Filtrar por propiedad' }) as HTMLSelectElement).value).toBe('')
+    expect(screen.getByText('Dilma Arevalo')).toBeTruthy()
+    expect(screen.getByText('Carlos Dueño')).toBeTruthy()
+    expect(screen.queryByText('Inquilino Anterior')).toBeNull()
+  })
+})
+
 describe('nuevo contrato de administración', () => {
   it('se ofrece para cualquier propiedad (el arrendamiento no, para la de corto plazo) y guarda los tramos', async () => {
     montar([contrato()])
