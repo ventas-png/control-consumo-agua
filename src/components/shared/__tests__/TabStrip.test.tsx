@@ -83,6 +83,15 @@ describe('TabStrip', () => {
     }
   })
 
+  // El fondo activo es --at-ink, claro en dark: con texto 'white' fijo la
+  // etiqueta desaparecía. --at-on-status contrasta con él en ambos temas.
+  it('la pestaña activa usa --at-on-status como color de texto', () => {
+    setup('balanza')
+    const active = screen.getByRole('tab', { selected: true })
+    expect(active.style.background).toBe('var(--at-ink)')
+    expect(active.style.color).toBe('var(--at-on-status)')
+  })
+
   it('renderiza sin violaciones de accesibilidad', async () => {
     const { container } = setup('balanza')
     await checkA11y(container)

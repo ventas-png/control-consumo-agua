@@ -57,6 +57,39 @@ describe('FilterChips — single-select (default)', () => {
     expect(container.querySelectorAll('[role="radio"]')).toHaveLength(4)
     expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Filtrar por estado')
   })
+  // En dark --at-ink y los estados son claros: con '#fff' fijo el chip activo
+  // quedaba blanco sobre claro. --at-on-status contrasta en ambos temas.
+  it('el chip activo usa --at-on-status como color de texto', () => {
+    const { rerender } = render(<FilterChips options={options} value="todos" onChange={() => {}} />)
+    const todos = screen.getByRole('radio', { checked: true })
+    expect(todos.style.background).toBe('var(--at-ink)')
+    expect(todos.style.color).toBe('var(--at-on-status)')
+
+    rerender(<FilterChips options={options} value="activo" onChange={() => {}} />)
+    const activo = screen.getByRole('radio', { checked: true })
+    expect(activo.style.background).toBe('var(--at-success-strong)')
+    expect(activo.style.color).toBe('var(--at-on-status)')
+  })
+
+  // Texto de 11px: los tokens de estado base sólo dan 3:1 con blanco en claro
+  // (verde y ámbar ~3.2:1). Se pintan con -strong, activos e inactivos; el
+  // resto de colores no se toca.
+  it('pinta los colores de estado con su variante -strong', () => {
+    const opts: FilterChipOption<'ok' | 'pend' | 'mal' | 'info' | 'marca'>[] = [
+      { value: 'ok', label: 'Ok', color: 'var(--at-success)' },
+      { value: 'pend', label: 'Pend', color: 'var(--at-warning)' },
+      { value: 'mal', label: 'Mal', color: 'var(--at-danger)' },
+      { value: 'info', label: 'Info', color: 'var(--at-info)' },
+      { value: 'marca', label: 'Marca', color: 'var(--at-primary)' },
+    ]
+    render(<FilterChips options={opts} value="pend" onChange={() => {}} />)
+    const chip = (name: string) => screen.getByRole('radio', { name })
+    expect(chip('Pend').style.background).toBe('var(--at-warning-strong)')
+    expect(chip('Ok').style.color).toBe('var(--at-success-strong)')
+    expect(chip('Mal').style.color).toBe('var(--at-danger-strong)')
+    expect(chip('Info').style.color).toBe('var(--at-info-strong)')
+    expect(chip('Marca').style.color).toBe('var(--at-primary)')
+  })
 })
 
 describe('FilterChips — multi-select', () => {

@@ -97,7 +97,9 @@ export function TabStrip<T extends string>({ items, value, onChange, ariaLabel, 
               fontSize: 12,
               fontWeight: active ? 700 : 500,
               background: active ? 'var(--at-ink)' : 'var(--at-chip)',
-              color: active ? 'white' : 'var(--at-ink-3)',
+              // --at-on-status y no 'white': en dark --at-ink es claro y el
+              // blanco desaparecía. Es blanco en claro y casi negro en dark.
+              color: active ? 'var(--at-on-status)' : 'var(--at-ink-3)',
               borderRadius: '6px 6px 0 0',
               borderBottom: active ? '2px solid var(--at-ink)' : '2px solid transparent',
               marginBottom: -2,
